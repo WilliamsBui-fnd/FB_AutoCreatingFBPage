@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tạo Page hàng loạt</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg:#eef1f6; --bg-2:#e4e9f1; --card:#ffffff; --text:#0f172a; --muted:#64748b;
+    --line:#e3e8ef; --line-2:#cdd5e1;
+    --brand:#2563eb; --brand-2:#1d4ed8; --brand-soft:#eaf1ff; --brand-ring:#bfd4ff;
+    --ok:#15a34a; --ok-soft:#dcfce7; --red:#e11d48; --red-soft:#ffe4e6;
+    --warn:#b45309; --warn-soft:#fef3c7;
+    --r:14px; --r-2:10px; --r-3:7px;
+    --sh-1:0 1px 2px rgba(15,23,42,.06), 0 1px 3px rgba(15,23,42,.05);
+    --sh-2:0 6px 18px rgba(15,23,42,.10); --sh-3:0 18px 44px rgba(15,23,42,.26);
+    /* alias cũ để mọi tham chiếu còn chạy */
+    --blue:var(--brand); --warn-bg:var(--warn-soft);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#0a1120; --bg-2:#111a2c; --card:#141d30; --text:#e6ebf4; --muted:#94a3b8;
+      --line:#243049; --line-2:#334155;
+      --brand:#4a8bff; --brand-2:#3b82f6; --brand-soft:#17233d; --brand-ring:#28406b;
+      --ok:#4ade80; --ok-soft:#13311f; --red:#fb7185; --red-soft:#3b1620;
+      --warn:#fbbf24; --warn-soft:#382c10;
+      --sh-1:0 1px 2px rgba(0,0,0,.4); --sh-2:0 6px 18px rgba(0,0,0,.5); --sh-3:0 18px 44px rgba(0,0,0,.6);
+    }
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:linear-gradient(180deg,var(--bg),var(--bg-2)); background-attachment:fixed; color:var(--text);
+    font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
+  ::selection { background:var(--brand-ring); }
+  ::-webkit-scrollbar { width:11px; height:11px; }
+  ::-webkit-scrollbar-thumb { background:var(--line-2); border-radius:8px; border:3px solid transparent; background-clip:padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background:var(--muted); background-clip:padding-box; }
+
+  header { position:sticky; top:0; z-index:5; background:color-mix(in srgb, var(--card) 85%, transparent);
+    -webkit-backdrop-filter:saturate(1.6) blur(10px); backdrop-filter:saturate(1.6) blur(10px);
+    border-bottom:1px solid var(--line); padding:11px 22px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:16px; font-weight:800; letter-spacing:-.01em; margin:0 6px 0 0; display:flex; align-items:center; gap:8px; }
+  header h1::before { content:""; width:22px; height:22px; border-radius:7px; background:linear-gradient(135deg,var(--brand),#8b5cf6);
+    box-shadow:var(--sh-1); flex:0 0 auto; }
+  nav { display:flex; gap:3px; background:var(--bg-2); padding:4px; border-radius:11px; flex-wrap:wrap; border:1px solid var(--line); }
+  nav button { border:0; background:none; color:var(--muted); padding:7px 13px; border-radius:8px; cursor:pointer; font:inherit;
+    font-weight:600; transition:all .15s ease; display:inline-flex; align-items:center; }
+  nav button:hover { color:var(--text); background:color-mix(in srgb, var(--card) 70%, transparent); }
+  nav button.active { background:var(--card); color:var(--brand); box-shadow:var(--sh-1); }
+  .badge { display:inline-block; min-width:19px; padding:0 6px; border-radius:9px; background:var(--red); color:#fff;
+    font-size:11px; font-weight:800; line-height:18px; text-align:center; margin-left:6px; }
+  .badge:empty { display:none; } .badge.gray { background:var(--muted); }
+  .spacer { flex:1; }
+  .pill { padding:4px 11px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; border:1px solid transparent; }
+  .pill.on { background:var(--ok-soft); color:var(--ok); } .pill.off { background:var(--bg-2); color:var(--muted); border-color:var(--line); }
+  .pill.hold { background:var(--warn-soft); color:var(--warn); }
+
+  button.b, a.b { font:inherit; font-weight:600; border:1px solid var(--line-2); background:var(--card); color:var(--text);
+    padding:7px 13px; border-radius:9px; cursor:pointer; text-decoration:none; white-space:nowrap; display:inline-block;
+    transition:transform .08s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease; }
+  button.b:hover, a.b:hover { background:var(--bg-2); border-color:var(--muted); }
+  button.b:active, a.b:active { transform:translateY(1px); }
+  button.b:focus-visible, a.b:focus-visible, nav button:focus-visible { outline:3px solid var(--brand-ring); outline-offset:1px; }
+  button.b:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:var(--sh-1); }
+  button.primary:hover { background:var(--brand-2); border-color:var(--brand-2); }
+  button.green { background:var(--ok); border-color:var(--ok); color:#fff; }
+  button.green:hover { filter:brightness(.95); }
+  button.sm, a.sm { padding:4px 9px; font-size:12px; border-radius:7px; }
+  button.danger { color:var(--red); border-color:color-mix(in srgb, var(--red) 35%, var(--line-2)); }
+  button.danger:hover { background:var(--red-soft); border-color:var(--red); }
+
+  main { padding:20px 22px 48px; max-width:1240px; margin:0 auto; }
+  section.tab { display:none; animation:fade .22s ease; } section.tab.active { display:block; }
+  @keyframes fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--sh-1);
+    padding:16px 18px; margin-bottom:16px; }
+  .card h2 { font-size:15px; font-weight:700; letter-spacing:-.01em; margin:0 0 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .muted { color:var(--muted); } .small { font-size:12px; }
+  .grid2 { display:grid; grid-template-columns:minmax(280px,1fr) minmax(380px,1.4fr); gap:16px; }
+  @media (max-width:900px) { .grid2 { grid-template-columns:1fr !important; } }
+
+  input[type=text], input[type=number], input[type=search], input:not([type]), textarea, select.sel {
+    font:inherit; padding:8px 11px; border:1px solid var(--line-2); border-radius:var(--r-3); background:var(--card); color:var(--text);
+    transition:border-color .15s, box-shadow .15s; width:auto; }
+  textarea { width:100%; }
+  input[type=text]:focus, input[type=number]:focus, input[type=search]:focus, input:not([type]):focus, textarea:focus, select.sel:focus {
+    outline:none; border-color:var(--brand); box-shadow:0 0 0 3px var(--brand-ring); }
+  input[type=checkbox] { accent-color:var(--brand); width:16px; height:16px; cursor:pointer; vertical-align:-2px; }
+  select.sel { min-width:200px; cursor:pointer; }
+  label { cursor:default; }
+
+  .plist { max-height:62vh; overflow:auto; border:1px solid var(--line); border-radius:var(--r-2); background:var(--card); }
+  .prow { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); cursor:pointer; transition:background .12s; }
+  .prow:last-child { border-bottom:0; } .prow:hover { background:var(--bg-2); } .prow .nm { flex:1; }
+
+  .tbl { overflow-x:auto; border-radius:var(--r-2); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  thead th { position:sticky; top:0; background:var(--card); z-index:1; }
+  th { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); white-space:nowrap; }
+  tbody tr:nth-child(even) td { background:color-mix(in srgb, var(--bg-2) 40%, transparent); }
+  tr:last-child td { border-bottom:0; }
+  tr.click { cursor:pointer; } tr.click:hover td { background:var(--brand-soft); }
+  .st { font-weight:700; white-space:nowrap; }
+  .st.queued, .st.ready_grant { color:var(--muted); } .st.creating, .st.granting { color:var(--brand); }
+  .st.waiting_confirm { color:var(--warn); } .st.done { color:var(--ok); } .st.failed, .st.checkpoint { color:var(--red); }
+  .chip { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--bg-2);
+    color:var(--muted); margin:1px 3px 1px 0; white-space:nowrap; }
+  .chip.sent { background:var(--ok-soft); color:var(--ok); } .chip.waiting_confirm { background:var(--warn-soft); color:var(--warn); }
+  .chip.error { background:var(--red-soft); color:var(--red); } .chip.running { background:var(--brand-soft); color:var(--brand); }
+  .use { display:inline-block; font-size:12px; font-weight:700; padding:2px 10px; border-radius:999px; white-space:nowrap; }
+  .use.yes { background:var(--bg-2); color:var(--muted); } .use.no { background:var(--ok-soft); color:var(--ok); }
+  .id { font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:12px; }
+  .acts { white-space:nowrap; text-align:right; }
+  .acts button, .acts a { margin-left:4px; }
+  .empty { color:var(--muted); padding:22px; text-align:center; }
+
+  .howto { background:linear-gradient(180deg, var(--brand-soft), transparent); border:1px solid var(--line);
+    border-radius:var(--r); padding:16px 20px; margin-bottom:16px; }
+  .howto ol { margin:8px 0 0 18px; padding:0; } .howto li { margin:3px 0; }
+  .howto kbd { background:var(--card); border:1px solid var(--line-2); border-radius:5px; padding:1px 6px; font-size:12px;
+    box-shadow:0 1px 0 var(--line-2); }
+  .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .stat { background:var(--bg-2); border:1px solid var(--line); border-radius:var(--r-2); padding:10px 16px; min-width:120px; }
+  .stat b { display:block; font-size:22px; font-weight:800; letter-spacing:-.02em; } .stat span { font-size:12px; color:var(--muted); }
+  .wait-row { display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid var(--line); }
+  .wait-row:last-child { border-bottom:0; } .wait-row .nm { flex:1; }
+  .wait-row.focused { background:var(--warn-soft); margin:0 -18px; padding:11px 18px; border-radius:var(--r-2); border-bottom:0; }
+  .big { font-size:15px; padding:10px 20px; }
+  .field { display:grid; gap:5px; margin-bottom:14px; } .field label { font-weight:600; font-size:13px; }
+  .via { display:flex; gap:8px; align-items:center; margin-bottom:7px; } .via input { flex:1; }
+  .row2 { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:14px; }
+
+  dialog { border:0; border-radius:18px; padding:0; width:min(640px,94vw); background:var(--card); color:var(--text); box-shadow:var(--sh-3); }
+  dialog::backdrop { background:rgba(2,6,23,.5); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); }
+  .dh { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; }
+  .dh h3 { margin:0; flex:1; font-size:16px; font-weight:700; }
+  .db { padding:16px 18px; max-height:70vh; overflow:auto; }
+  .df { padding:13px 18px; border-top:1px solid var(--line); display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+  .df:empty { display:none; }
+  dl.info { display:grid; grid-template-columns:150px 1fr; gap:10px 14px; margin:0; }
+  dl.info dt { color:var(--muted); font-size:13px; } dl.info dd { margin:0; font-weight:500; word-break:break-all; }
+  .ev { font-size:13px; padding:4px 0; border-bottom:1px dashed var(--line); } .ev .ts { color:var(--muted); font-size:11px; margin-right:6px; }
+  details summary { cursor:pointer; color:var(--brand); margin-top:12px; font-size:13px; font-weight:600; }
+
+  #toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(8px); background:#0f172a; color:#fff;
+    padding:11px 18px; border-radius:11px; display:none; z-index:40; box-shadow:var(--sh-3); font-weight:500;
+    animation:toastin .2s ease forwards; }
+  @keyframes toastin { to { transform:translateX(-50%) translateY(0); } }
+  .err { color:var(--red); font-size:12px; }
+  .sugwrap { position:relative; display:inline-block; }
+  .sug { display:none; position:absolute; top:calc(100% + 5px); left:0; z-index:30; background:var(--card); border:1px solid var(--line);
+    border-radius:var(--r-2); box-shadow:var(--sh-2); max-height:320px; overflow:auto; width:360px; }
+  .sug.show { display:block; }
+  .sug .it { padding:8px 11px; cursor:pointer; display:flex; justify-content:space-between; gap:10px; }
+  .sug .it:hover, .sug .it.act { background:var(--brand-soft); } .sug .it small { color:var(--muted); white-space:nowrap; }
+  .sug .none { padding:11px; color:var(--muted); }
+  .tplrow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .warn { margin:4px 0 10px; font-size:12px; color:var(--muted); min-height:16px; }
+  .warn.bad { color:var(--warn); font-weight:600; }
+  .box2 { background:var(--warn-soft); border:1px solid var(--line); border-radius:var(--r-2); padding:12px 14px; margin-top:12px; }
+  .seg { display:inline-flex; background:var(--bg-2); border:1px solid var(--line); border-radius:9px; padding:3px; gap:2px; }
+  .seg button { border:0; background:none; color:var(--muted); padding:5px 12px; border-radius:7px; cursor:pointer; font:inherit;
+    font-size:13px; font-weight:600; transition:all .15s; }
+  .seg button:hover { color:var(--text); }
+  .seg button.active { background:var(--card); color:var(--brand); box-shadow:var(--sh-1); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tạo Page hàng loạt</h1>
+  <nav>
+    <button data-tab="pick" class="active">Chọn profile</button>
+    <button data-tab="queue">Hàng chờ <span class="badge gray" id="bQueue"></span></button>
+    <button data-tab="confirm">Mời via (pha 2) <span class="badge" id="bConfirm"></span></button>
+    <button data-tab="log">Nhật ký Page <span class="badge gray" id="bLog"></span></button>
+    <button data-tab="settings">Cài đặt</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="pill off" id="pill1">Pha 1: dừng</span>
+  <span class="pill off" id="pill2">Pha 2: dừng</span>
+  <span class="pill hold" id="pillHold" style="display:none"></span>
+  <button class="b primary" id="btnC1">▶ Chạy pha 1 (tạo Page)</button>
+</header>
+
+<main>
+<!-- ================= CHỌN PROFILE ================= -->
+<section class="tab active" id="tab-pick">
+  <div class="grid2">
+    <div class="card">
+      <h2>Profile <span class="muted small" id="pCount"></span><span class="spacer"></span>
+        <button class="b sm" id="btnSync" title="Chép cookie đăng nhập mới + profile mới từ Chrome hằng ngày sang bản chép của tool">🔄 Đồng bộ từ Chrome chính</button>
+        <span class="seg" id="srcFilter"><button data-s="all" class="active">Tất cả</button><button data-s="chrome">Chrome</button><button data-s="ix">ixBrowser</button></span></h2>
+      <div style="display:flex; gap:8px; margin-bottom:8px">
+        <input type="text" id="pSearch" placeholder="Lọc theo tên profile…" style="flex:1">
+        <button class="b sm" id="pAll">Chọn hết (đang lọc)</button>
+        <button class="b sm" id="pNone">Bỏ chọn</button>
+      </div>
+      <div class="plist" id="pList"></div>
+    </div>
+    <div class="card">
+      <h2>Đã chọn <span class="muted small" id="sCount"></span></h2>
+      <div id="tplBox1"></div>
+      <div class="small muted" style="margin-bottom:8px">Bấm ô Mẫu tên để chọn tên chim gợi ý: Chrome → "Chim chào mào một, hai…", ixBrowser → "Robin Bird One, Two…".
+        Mỗi tên tối đa <b id="capN">15</b> Page. Tự gõ mẫu khác được: {chu} → một, hai… · {en} → One, Two… · {so} → 1, 2… — sửa tay từng ô nếu muốn.</div>
+      <div class="tbl"><table><thead><tr><th>#</th><th>Profile</th><th>Tên Page</th><th></th></tr></thead><tbody id="sBody"></tbody></table></div>
+      <div class="box2" id="tplBox2" style="display:none"></div>
+      <div style="margin-top:8px"><button class="b sm" id="namesClear">Xoá tên đã điền</button></div>
+      <div style="display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap">
+        <span class="small muted">Hạng mục</span><select id="cat" class="sel"></select>
+        <div class="spacer"></div>
+        <button class="b primary" id="btnAdd">Thêm vào hàng chờ</button>
+      </div>
+      <div class="small muted" style="margin-top:8px">Pha 1 tạo Page (avatar ngẫu nhiên, Luôn mở cửa, không thông tin liên hệ) rồi đóng Chrome.
+        Pha 2 (tab Mời via) mời các via chính toàn quyền — bạn ngồi xác nhận mật khẩu một lượt.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= HÀNG CHỜ ================= -->
+<section class="tab" id="tab-queue">
+  <div class="card"><h2>Pha 1 — chờ tạo Page <span class="muted small" id="q1Count"></span></h2><div id="q1"></div></div>
+  <div class="card"><h2>Pha 2 — đã tạo Page, chờ mời via <span class="muted small" id="q2Count"></span></h2>
+    <div id="q2bar" style="display:none;gap:12px;align-items:center;margin:4px 0">
+      <label class="small"><input type="checkbox" id="q2all" onchange="q2SelectAll(this.checked)"> Chọn tất cả</label>
+      <button class="b sm danger" id="q2del" onclick="removeSelectedQ2()" disabled>Bỏ các via đã chọn (0)</button>
+      <span class="small muted">Bỏ = lấy Page ra khỏi hàng chờ mời via (vd. đã mời tay); Page vẫn giữ trong Nhật ký.</span></div>
+    <div id="q2"></div></div>
+  <div class="card"><h2>Hàng lỗi — không tạo được Page / checkpoint / lỗi mời via <span class="muted small" id="fCount"></span></h2>
+    <div class="small muted" style="margin-bottom:6px">Job lỗi tự xuống đây. "Thử lại": chưa có Page → về pha 1; đã có Page → về pha 2 (không tạo trùng).</div>
+    <div id="qFailed"></div></div>
+</section>
+
+<!-- ================= PHA 2: MỜI VIA ================= -->
+<section class="tab" id="tab-confirm">
+  <div class="howto">
+    <b>Pha 2 — mời via quản trị, chạy riêng cho ixBrowser hoặc Chrome.</b> Mỗi lúc chỉ 1 nick (+ <span id="pfN">0</span> nick chuẩn bị sẵn);
+    xong nick nào đóng trình duyệt nick đó. Mỗi lần mời 1 via, Facebook đòi mật khẩu một lần (tool không nhập/chọn mật khẩu).
+    <ol>
+      <li>Bấm <b>Chạy pha 2</b> ở nhóm muốn mời (ixBrowser hoặc Chrome). Cửa sổ có hộp mật khẩu sẽ tự hiện lên.</li>
+      <li>Bấm ô <b>Mật khẩu</b> → chọn gợi ý tự điền (hoặc <kbd>↓</kbd> <kbd>Enter</kbd>) → <b>Xác nhận / Confirm</b>.</li>
+      <li>Tool tự chạy tiếp và đưa cửa sổ chờ kế tiếp lên. Lặp lại bước 2 tới hết nhóm đó.</li>
+    </ol>
+  </div>
+  <div class="card" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+    <button class="b" id="btnFocus">Đưa cửa sổ đang chờ lên</button>
+    <span class="small muted" id="gSummary"></span>
+    <span class="spacer"></span>
+    <label class="small"><input type="checkbox" id="autoNext"> Tự đưa cửa sổ kế tiếp lên</label>
+  </div>
+  <div class="grid2" style="grid-template-columns:1fr 1fr">
+    <div class="card" id="g-ix"></div>
+    <div class="card" id="g-chrome"></div>
+  </div>
+</section>
+
+<!-- ================= NHẬT KÝ PAGE ================= -->
+<section class="tab" id="tab-log">
+  <div class="card">
+    <h2>Nhật ký Page đã tạo <span class="muted small" id="lCount"></span>
+      <span class="spacer"></span>
+      <span class="seg" id="lFilter"><button data-f="all" class="active">Tất cả</button><button data-f="no">Chưa dùng</button><button data-f="yes">Đã dùng</button></span>
+      <input type="text" id="lSearch" placeholder="Tìm tên Page / nick / ID…" style="width:220px">
+    </h2>
+    <div class="tbl" id="lTable"></div>
+  </div>
+</section>
+
+<!-- ================= CÀI ĐẶT ================= -->
+<section class="tab" id="tab-settings">
+  <div class="card" style="max-width:860px">
+    <div class="field"><label>Via chính nhận toàn quyền mọi Page</label>
+      <div id="viaList"></div>
+      <div><button class="b sm" id="viaAdd">+ Thêm via</button></div>
+      <div class="small muted">Dán link trang cá nhân. ID và tên tự đọc khi chạy.</div></div>
+    <div class="row2">
+      <div class="field"><label>Hạng mục mặc định</label><select id="sCat" class="sel"></select></div>
+      <div class="field"><label>Thư mục avatar</label><input type="text" id="sAvatar"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Pha 1: số profile tạo cùng lúc</label><input type="number" id="sConc" min="1" max="6"></div>
+      <div class="field"><label>Pha 2: số nick chuẩn bị sẵn</label><input type="number" id="sPrefetch" min="0" max="3"></div>
+      <div class="field"><label>Tổng Chrome mở tối đa</label><input type="number" id="sMaxWin" min="1" max="10"></div>
+      <div class="field"><label>RAM trống tối thiểu (%)</label><input type="number" id="sMinRam" min="0" max="60"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Chờ sau khi mở via: từ (giây)</label><input type="number" id="sStartMin" min="0" max="120"></div>
+      <div class="field"><label>… đến (giây)</label><input type="number" id="sStartMax" min="0" max="120"></div>
+      <div class="field"><label>Nghỉ giữa thao tác: từ (giây)</label><input type="number" id="sStepMin" min="0" max="30" step="0.5"></div>
+      <div class="field"><label>… đến (giây)</label><input type="number" id="sStepMax" min="0" max="30" step="0.5"></div>
+      <div class="field"><label>Gõ chữ mỗi ký tự: từ (ms)</label><input type="number" id="sTypeMin" min="20" max="1000"></div>
+      <div class="field"><label>… đến (ms)</label><input type="number" id="sTypeMax" min="20" max="1000"></div>
+    </div>
+    <div class="small muted" style="margin:-4px 0 12px">Mặc định chạy <b>tuần tự</b>: mỗi lúc 1 profile (Tổng Chrome = 1, chuẩn bị sẵn = 0);
+      xong hoặc lỗi → đóng profile rồi mới mở profile tiếp. Mở via xong chờ ngẫu nhiên trong khoảng trên; mỗi thao tác chính nghỉ ngẫu nhiên, thao tác phụ nghỉ 60%; gõ từng ký tự với độ trễ ngẫu nhiên riêng.</div>
+    <div class="row2">
+      <div class="field"><label>Số Page tối đa mỗi tên</label><input type="number" id="sMaxPer" min="1" max="100"></div>
+      <div class="field"><label>Giãn cách tạo Page trên 1 nick (ngày, 0 = tắt)</label><input type="number" id="sCooldown" min="0" max="60"></div>
+    </div>
+    <div class="field"><label>Danh sách hạng mục (mỗi dòng 1 hạng mục — đúng tên trong gợi ý của Facebook) <span class="muted small" id="catCount"></span></label>
+      <textarea id="sCats" rows="5" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea>
+      <div class="small muted">"🎲 Ngẫu nhiên" bốc 1 hạng mục trong danh sách này cho TỪNG Page lúc tạo.</div></div>
+    <div class="field"><label>Tên gợi ý cho profile ixBrowser — tiếng Anh, dùng với {en} (mỗi dòng 1 tên) <span class="muted small" id="birdEnCount"></span></label>
+      <textarea id="sBirdsEn" rows="6" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea></div>
+    <div class="field"><label>Tên gợi ý cho profile Chrome — tiếng Việt, dùng với {chu} (mỗi dòng 1 tên) <span class="muted small" id="birdCount"></span></label>
+      <textarea id="sBirds" rows="8" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea>
+      <div class="small muted">Tên dùng đủ số Page tối đa sẽ tự ẩn khỏi gợi ý (vẫn giữ trong danh sách này).</div></div>
+    <div class="field"><label><input type="checkbox" id="sClose"> Đóng Chrome của profile khi xong / lỗi (kể cả cửa sổ đang mở sẵn)</label></div>
+    <div class="field"><label><input type="checkbox" id="sAuto"> Xác nhận xong → tự đưa cửa sổ đang chờ kế tiếp lên</label></div>
+    <div class="field"><label><input type="checkbox" id="sAutoPw"> Tự nhập mật khẩu khi Facebook đòi xác thực (lấy từ Keychain; sai / lỗi → chờ xác nhận tay)</label></div>
+    <button class="b primary" id="sSave">Lưu cài đặt</button>
+    <hr style="margin:18px 0;border:none;border-top:1px solid var(--line)">
+    <div class="field"><label>Mật khẩu nick (cho "Tự nhập mật khẩu") — lưu thẳng vào Keychain macOS, KHÔNG lưu trong tool</label>
+      <div class="small muted">Gõ mật khẩu vào nick cần; để trống = bỏ qua. Nick đã có hiện ✓ (tool không hiển thị lại mật khẩu). Gõ dấu trừ "-" rồi Lưu để xoá.</div>
+      <input id="pwSearch" placeholder="Lọc theo tên / slug…" style="margin:8px 0;width:100%;box-sizing:border-box">
+      <div id="pwList" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px"></div>
+      <div style="margin-top:8px;display:flex;align-items:center;gap:10px">
+        <button class="b primary" id="pwSave">Lưu mật khẩu vào Keychain</button>
+        <span class="small muted" id="pwMsg"></span></div></div>
+  </div>
+</section>
+</main>
+
+<dialog id="dlg"><div class="dh"><h3 id="dlgTitle"></h3><button class="b sm" onclick="dlg.close()">Đóng</button></div>
+  <div class="db" id="dlgBody"></div><div class="df" id="dlgFoot"></div></dialog>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let PROFILES = [], STATE = null, selected = [], names = {}, settingsLoaded = false, logFilter = "all";
+const STATUS = {queued:"Chờ tạo Page", creating:"Đang tạo Page", ready_grant:"Chờ mời via", granting:"Đang mời via",
+  waiting_confirm:"Chờ xác nhận", done:"Xong", failed:"Lỗi", checkpoint:"Checkpoint", running:"Đang chạy"};
+const GST = {pending:"chờ", running:"đang mời", waiting_confirm:"chờ xác nhận", sent:"đã mời", error:"lỗi"};
+
+function toast(m){ const t=$("#toast"); t.textContent=m; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",3000); }
+async function api(path, body){
+  const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt); const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error || r.statusText); return j;
+}
+function copy(t){ navigator.clipboard.writeText(t); toast("Đã chép " + t); }
+
+// ---------- số bằng chữ tiếng Việt
+function soChu(n){
+  const u=["không","một","hai","ba","bốn","năm","sáu","bảy","tám","chín"];
+  if(n<10) return u[n];
+  if(n<20) return "mười"+(n%10?" "+(n%10===5?"lăm":u[n%10]):"");
+  if(n<100){ const t=Math.floor(n/10), d=n%10;
+    return u[t]+" mươi"+(d?" "+(d===1?"mốt":d===4?"tư":d===5?"lăm":u[d]):""); }
+  if(n<1000){ const h=Math.floor(n/100), r=n%100; return u[h]+" trăm"+(r===0?"":r<10?" lẻ "+u[r]:" "+soChu(r)); }
+  return String(n);
+}
+function enWord(n){
+  const o=["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen",
+           "Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+  const t=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+  if(n<20) return o[n];
+  if(n<100) return t[Math.floor(n/10)] + (n%10 ? "-" + o[n%10] : "");
+  return String(n);
+}
+const fillTpl = (tpl, n) => tpl.replace(/\{chu\}/g, soChu(n)).replace(/\{en\}/g, enWord(n)).replace(/\{so\}/g, n);
+
+// ---------- tabs
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active", x===b));
+  document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("active", s.id==="tab-"+b.dataset.tab));
+  if(b.dataset.tab === "settings") loadPwList();
+});
+
+// ---------- mật khẩu nick → Keychain (không bao giờ hiển thị lại mật khẩu)
+let PW_DATA = null;
+async function loadPwList(){
+  try { PW_DATA = await api("/api/passwords"); }
+  catch(e){ $("#pwList").innerHTML = "<div class='small muted'>"+esc(e.message)+"</div>"; return; }
+  if(!PW_DATA.available){
+    $("#pwList").innerHTML = "<div class='small muted'>"+esc(PW_DATA.reason||"Keychain không dùng được")+"</div>";
+    $("#pwSave").disabled = true; return;
+  }
+  const n = PW_DATA.items.filter(p=>p.has_pw).length;
+  $("#pwMsg").textContent = `${n}/${PW_DATA.items.length} nick đã có mật khẩu`;
+  $("#pwSave").disabled = false; renderPwList();
+}
+function renderPwList(){
+  const q = ($("#pwSearch").value||"").toLowerCase();
+  const rows = PW_DATA.items.filter(p => !q || (p.name+" "+p.slug).toLowerCase().includes(q));
+  $("#pwList").innerHTML = rows.map(p =>
+    `<div style="display:flex;align-items:center;gap:8px;padding:3px 2px">
+       <span style="width:14px;color:#2a7">${p.has_pw?"✓":""}</span>
+       <span style="flex:1;min-width:0">${esc(p.name)} <span class="small muted">${esc(p.source)}${p.has_pw?" · đã có":""}</span></span>
+       <input type="password" autocomplete="new-password" data-slug="${esc(p.slug)}" placeholder="${p.has_pw?'(gõ để thay / \"-\" xoá)':'chưa có'}" style="width:180px"></div>`
+  ).join("") || "<div class='small muted'>Không có nick khớp.</div>";
+}
+async function savePw(){
+  const sets = {};
+  $("#pwList").querySelectorAll("input[data-slug]").forEach(i => { if(i.value) sets[i.dataset.slug] = i.value; });
+  if(!Object.keys(sets).length){ toast("Chưa gõ mật khẩu nào"); return; }
+  try {
+    const r = await api("/api/passwords", {set: sets});
+    $("#pwList").querySelectorAll("input[data-slug]").forEach(i => i.value = "");
+    toast(`Đã lưu ${r.saved}, xoá ${r.cleared}`);
+    await loadPwList();
+  } catch(e){ toast(e.message); }
+}
+$("#pwSearch").oninput = () => { if(PW_DATA && PW_DATA.available) renderPwList(); };
+$("#pwSave").onclick = savePw;
+
+// ---------- chọn profile
+function lastLabel(p){
+  let s = p.pages ? `<span class="chip sent">${p.pages} Page</span>` : "";
+  if(p.last_page_days != null) s += ` <span class="chip ${p.cooldown?"waiting_confirm":""}" title="Page gần nhất tạo ${p.last_page_days} ngày trước${p.cooldown?" — chưa đủ giãn cách":""}">🕒 ${p.last_page_days} ngày</span>`;
+  if(p.last && !["done","ready_grant"].includes(p.last.status))
+    s += ` <span class="st ${esc(p.last.status)} small">${esc(STATUS[p.last.status]||p.last.status)} · ${esc(p.last.page_name)}</span>`;
+  return s;
+}
+let srcFilter = "all";
+document.querySelectorAll("#srcFilter button").forEach(b => b.onclick = () => { srcFilter = b.dataset.s;
+  document.querySelectorAll("#srcFilter button").forEach(x=>x.classList.toggle("active", x===b)); renderProfiles(); });
+function srcTag(p){
+  if(p.source !== "ix") return `<span class="chip">Chrome</span>`;
+  let t = `<span class="chip running">ix</span>`;
+  if(!p.kernel_ok) t += ` <span class="chip error" title="ixBrowser đã cập nhật nhân trình duyệt">cần capture lại</span>`;
+  else if(p.ix_state === "manual") t += ` <span class="chip waiting_confirm" title="Đóng cửa sổ hồ sơ này trong ixBrowser trước khi chạy">đang mở tay</span>`;
+  else if(p.ix_state === "cdp") t += ` <span class="chip waiting_confirm">đang chạy</span>`;
+  return t;
+}
+function renderProfiles(){
+  const q = $("#pSearch").value.trim().toLowerCase();
+  const rows = PROFILES.filter(p => (srcFilter === "all" || p.source === srcFilter)
+    && (!q || p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)));
+  $("#pCount").textContent = `${rows.length}/${PROFILES.length}`;
+  $("#pList").innerHTML = rows.map(p => `<label class="prow"><input type="checkbox" data-slug="${esc(p.slug)}" ${selected.includes(p.slug)?"checked":""}>
+      ${srcTag(p)}<span class="nm">${esc(p.name)}</span>${lastLabel(p)}</label>`).join("") || `<div class="empty">Không có profile</div>`;
+  $("#pList").querySelectorAll("input").forEach(cb => cb.onchange = () => {
+    const s = cb.dataset.slug;
+    if(cb.checked && !selected.includes(s)) selected.push(s);
+    if(!cb.checked) selected = selected.filter(x=>x!==s);
+    renderSelected();
+  });
+}
+function renderSelected(){
+  $("#sCount").textContent = selected.length ? `(${selected.length})` : "";
+  const byS = Object.fromEntries(PROFILES.map(p=>[p.slug,p]));
+  $("#sBody").innerHTML = selected.map((s,i) => `<tr><td>${i+1}</td><td>${esc(byS[s]?.name||s)}</td>
+      <td><input type="text" data-slug="${esc(s)}" value="${esc(names[s]||"")}" placeholder="Tên Page" style="width:100%"></td>
+      <td><button class="b sm" data-rm="${esc(s)}">✕</button></td></tr>`).join("")
+    || `<tr><td colspan="4" class="empty">Tick profile ở cột bên trái</td></tr>`;
+  $("#sBody").querySelectorAll("input").forEach(inp => { inp.oninput = () => names[inp.dataset.slug] = inp.value; inp.onchange = () => renderTplBox2(); });
+  $("#sBody").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { selected = selected.filter(x=>x!==b.dataset.rm); renderProfiles(); renderSelected(); });
+  renderTplBox2();
+}
+$("#pSearch").oninput = renderProfiles;
+$("#pAll").onclick = () => { const q=$("#pSearch").value.trim().toLowerCase();
+  PROFILES.filter(p => (srcFilter === "all" || p.source === srcFilter) && (!q || p.name.toLowerCase().includes(q))).forEach(p => { if(!selected.includes(p.slug)) selected.push(p.slug); });
+  renderProfiles(); renderSelected(); };
+$("#pNone").onclick = () => { selected=[]; renderProfiles(); renderSelected(); };
+$("#btnAdd").onclick = async () => {
+  const items = selected.map(s => ({slug:s, page_name:(names[s]||"").trim()}));
+  const miss = items.filter(i=>!i.page_name).length;
+  if(!items.length) return toast("Chưa chọn profile nào");
+  if(miss) return toast(`Còn ${miss} profile chưa có tên Page`);
+  await submitJobs(items, false);
+};
+async function submitJobs(items, force){
+  const body = {items, category:$("#cat").value, force};
+  const r = await fetch("/api/jobs", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const j = await r.json().catch(()=>({}));
+  if(r.status === 409 && j.error === "cooldown") return showCooldown(items, j);
+  if(!r.ok) return toast(j.error || r.statusText);
+  if(dlg.open) dlg.close();
+  toast(`Đã thêm ${j.created.length} job vào pha 1`); selected=[]; names={}; renderSelected(); loadProfiles(); refresh();
+}
+// Bộ giãn cách thời gian tạo Page: nick vừa tạo Page chưa đủ N ngày → cảnh báo, cho bỏ bớt hoặc vẫn tạo
+function showCooldown(items, j){
+  $("#dlgTitle").textContent = `⚠️ ${j.conflicts.length} nick chưa đủ ${j.days} ngày giãn cách tạo Page`;
+  $("#dlgBody").innerHTML = `<div class="howto" style="margin-bottom:10px">Theo Nhật ký Page, các nick dưới đây vừa tạo Page gần đây
+      (hoặc đang có job chờ tạo / chọn trùng trong lượt). Tạo dồn Page trên một nick dễ bị Facebook hạn chế.
+      Tick <b>Bỏ</b> để bỏ nick đó khỏi lượt này.</div>
+    <div class="tbl"><table><thead><tr><th>Bỏ</th><th>Nick</th><th>Page định tạo</th><th>Lý do</th><th>Tạo lại được từ</th></tr></thead><tbody>${
+      j.conflicts.map((c,i)=>`<tr><td><input type="checkbox" class="cdSkip" data-i="${i}" checked></td>
+        <td><b>${esc(c.profile_name)}</b>${c.days_ago!=null?`<div class="small muted">Page gần nhất: ${c.days_ago} ngày trước</div>`:""}</td>
+        <td>${esc(c.page_name)}</td><td class="small">${c.reasons.map(esc).join("<br>")}</td>
+        <td class="small">${esc(c.next_ok||"—")}</td></tr>`).join("")}</tbody></table></div>
+    <div class="small muted" style="margin-top:8px">${items.length - j.conflicts.length} nick còn lại không vướng giãn cách.</div>`;
+  const keep = () => {
+    const skip = new Set([...document.querySelectorAll(".cdSkip:checked")].map(c => j.conflicts[+c.dataset.i].slug + "|" + j.conflicts[+c.dataset.i].page_name));
+    return items.filter(it => !skip.has(it.slug + "|" + it.page_name));
+  };
+  $("#dlgFoot").innerHTML = `<button class="b" onclick="dlg.close()">Huỷ</button>
+    <button class="b" id="cdForce">Vẫn tạo tất cả (${items.length})</button>
+    <button class="b primary" id="cdSkipGo">Bỏ các nick đã tick, tạo phần còn lại</button>`;
+  $("#cdForce").onclick = () => submitJobs(items, true);
+  $("#cdSkipGo").onclick = () => { const k = keep(); if(!k.length) return toast("Không còn nick nào để tạo"); submitJobs(k, true); };
+  if(!dlg.open) dlg.showModal();
+}
+
+
+
+// ---------- hạng mục
+const RANDOM = "Ngẫu nhiên";
+function fillCatSelect(sel, s, value){
+  const cats = s.categories || [];
+  $(sel).innerHTML = `<option value="${RANDOM}">🎲 Ngẫu nhiên — mỗi Page bốc 1 trong ${cats.length} hạng mục</option>`
+    + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  $(sel).value = (value === RANDOM || cats.includes(value)) ? value : RANDOM;
+}
+// ---------- mẫu tên + gợi ý tên chim (mỗi tên tối đa max_per_name Page)
+// Chrome (FB tiếng Việt): "Chim sẻ {chu}" → Chim sẻ một…  ·  ixBrowser (FB tiếng Anh): "Robin Bird {en}" → Robin Bird One…
+const W2N = {}; for(let n=1; n<=999; n++){ W2N[soChu(n)] = n; if(n<100) W2N[enWord(n).toLowerCase()] = n; }
+const cap = () => (STATE && STATE.settings.max_per_name) || 15;
+const srcOfSlug = s => String(s).startsWith("ix-") ? "ix" : "chrome";
+const tplLang = tpl => /\{en\}/.test(tpl||"") ? "ix" : (/\{chu\}/.test(tpl||"") ? "chrome" : null);   // null = mọi dòng
+const numWord = (tpl, n) => /\{en\}/.test(tpl||"") ? enWord(n) : soChu(n);
+function tplPrefix(tpl){ const m = (tpl||"").match(/^(.*?)\s*\{(chu|so|en)\}\s*$/); return m ? m[1].trim() : null; }
+function normTpl(tpl){
+  tpl = (tpl||"").trim(); if(!tpl) return "";
+  if(/\{(chu|so|en)\}/.test(tpl)) return tpl;
+  const en = ((STATE && STATE.settings.birds_en) || []).some(b => b.toLowerCase() === tpl.toLowerCase()) || /[A-Za-z]\s+Bird$/i.test(tpl);
+  return tpl + (en ? " {en}" : " {chu}");
+}
+function numOf(name, prefix){
+  const n = (name||"").trim().toLowerCase(), p = prefix.toLowerCase() + " ";
+  if(!n.startsWith(p)) return null;
+  const rest = n.slice(p.length).trim();
+  return /^\d+$/.test(rest) ? parseInt(rest,10) : (W2N[rest] || null);
+}
+// số đã dùng của 1 tên: Page/job đã có trong tool + tên đang điền trong bảng (trừ hàng `skip`)
+function usedNums(prefix, skip){
+  const used = new Set();
+  const all = (STATE ? STATE.jobs.map(j=>j.page_name) : []).concat(selected.filter(s=>s!==skip).map(s=>names[s]||""));
+  for(const nm of all){ const k = numOf(nm, prefix); if(k) used.add(k); }
+  return used;
+}
+const freeNums = (prefix, start) => { const u = usedNums(prefix), out = []; for(let n=Math.max(1,start); n<=cap(); n++) if(!u.has(n)) out.push(n); return out; };
+const nextFree = prefix => { const f = freeNums(prefix, 1); return f.length ? f[0] : null; };
+const emptyRows = src => selected.filter(s => !(names[s]||"").trim() && (!src || srcOfSlug(s) === src));
+
+function tplBlockHTML(k, label){
+  return `<div class="tplrow"><span class="small muted">${label}</span>
+    <span class="sugwrap"><input type="text" id="tpl${k}" placeholder="Bấm để chọn tên chim gợi ý…" autocomplete="off" style="width:250px">
+      <div class="sug" id="sug${k}"></div></span>
+    <span class="small muted">bắt đầu từ</span><input type="number" id="start${k}" value="1" min="1" style="width:64px">
+    <button class="b sm primary" id="fill${k}">Điền tên</button></div><div class="warn" id="warn${k}"></div>`;
+}
+function wireTpl(k){
+  const inp = $("#tpl"+k), st = $("#start"+k);
+  inp.onfocus = () => showSug(k); inp.onclick = () => showSug(k);
+  inp.oninput = () => { showSug(k); updateWarn(k); };
+  inp.onblur = () => setTimeout(()=>$("#sug"+k).classList.remove("show"), 180);
+  inp.onkeydown = e => { if(e.key==="Enter"){ const first = $("#sug"+k+" .it"); if(first && $("#sug"+k).classList.contains("show")) first.dispatchEvent(new Event("mousedown")); else fillNames(k); } };
+  st.oninput = () => updateWarn(k);
+  $("#fill"+k).onclick = () => fillNames(k);
+}
+function sugGroup(list, ph, q, title){
+  const rows = list.map(b => ({b, free: freeNums(b,1)})).filter(x => x.free.length && (!q || x.b.toLowerCase().includes(q)));
+  if(!rows.length) return "";
+  return `<div class="small muted" style="padding:6px 10px 2px; font-weight:600">${title}</div>` + rows.map(x =>
+    `<div class="it" data-b="${esc(x.b)}" data-ph="${ph}"><span>${esc(x.b)}</span>
+      <small>còn ${x.free.length}/${cap()} · tiếp: ${ph==="en" ? enWord(x.free[0]) : soChu(x.free[0])}</small></div>`).join("");
+}
+function showSug(k){
+  const box = $("#sug"+k), q = ($("#tpl"+k).value||"").replace(/\{(chu|so|en)\}/g,"").trim().toLowerCase();
+  const st = STATE ? STATE.settings : {};
+  // gợi ý theo loại profile đang chờ đặt tên: ix → tên tiếng Anh, Chrome → tên tiếng Việt (chưa chọn gì → cả hai)
+  const want = new Set(emptyRows().map(srcOfSlug)); if(!want.size){ want.add("ix"); want.add("chrome"); }
+  const firstIx = emptyRows().length && srcOfSlug(emptyRows()[0]) === "ix";
+  const gIx = want.has("ix") ? sugGroup(st.birds_en||[], "en", q, `🟣 Cho profile ixBrowser (tiếng Anh) · ${emptyRows("ix").length} chờ tên`) : "";
+  const gCh = want.has("chrome") ? sugGroup(st.birds||[], "chu", q, `🔵 Cho profile Chrome (tiếng Việt) · ${emptyRows("chrome").length} chờ tên`) : "";
+  const html = firstIx ? gIx + gCh : gCh + gIx;
+  box.innerHTML = html || `<div class="none">Không còn tên gợi ý phù hợp (tên dùng đủ ${cap()} Page đã ẩn) — thêm ở tab Cài đặt.</div>`;
+  box.querySelectorAll(".it").forEach(it => it.onmousedown = e => { e.preventDefault();
+    const b = it.dataset.b; $("#tpl"+k).value = b + " {" + it.dataset.ph + "}"; $("#start"+k).value = nextFree(b) || 1;
+    box.classList.remove("show"); updateWarn(k); });
+  box.classList.add("show");
+}
+function updateWarn(k){
+  const w = $("#warn"+k), tpl = normTpl($("#tpl"+k).value), prefix = tplPrefix(tpl);
+  w.className = "warn"; w.innerHTML = "";
+  if(!prefix) return;
+  const W = n => numWord(tpl, n), lang = tplLang(tpl);
+  const used = usedNums(prefix), start = parseInt($("#start"+k).value||"1",10);
+  const maxUsed = used.size ? Math.max(...used) : 0, nx = nextFree(prefix), left = freeNums(prefix,1).length;
+  const target = lang ? ` · điền cho ${emptyRows(lang).length} profile ${lang==="ix" ? "ixBrowser" : "Chrome"} chưa có tên` : "";
+  if(!nx){ w.className = "warn bad"; w.textContent = `"${prefix}" đã dùng đủ ${cap()}/${cap()} Page — chọn tên khác.`; return; }
+  if(used.has(start) || (maxUsed && start <= maxUsed)){
+    w.className = "warn bad";
+    w.innerHTML = `"${esc(prefix)}" đã dùng tới số <b>${W(maxUsed)}</b> (${used.size}/${cap()} Page) → nên bắt đầu từ <b>${W(nx)}</b>.
+      <button class="b sm" onclick="$('#start${k}').value=${nx}; updateWarn(${k})">Bắt đầu từ ${W(nx)}</button>`;
+    return;
+  }
+  w.textContent = `"${prefix}" còn ${left} số trống (tối đa tới ${W(cap())})${target}.`;
+}
+function fillNames(k){
+  const tpl = normTpl($("#tpl"+k).value), prefix = tplPrefix(tpl), lang = tplLang(tpl);
+  if(!tpl) return toast("Chọn hoặc gõ mẫu tên trước");
+  if(!selected.length) return toast("Chưa chọn profile nào");
+  const empty = emptyRows(lang);   // mẫu tiếng Anh → chỉ dòng ixBrowser; mẫu tiếng Việt → chỉ dòng Chrome
+  if(!empty.length) return toast(emptyRows().length
+      ? `Mẫu ${lang==="ix" ? "tiếng Anh chỉ điền cho profile ixBrowser" : "tiếng Việt chỉ điền cho profile Chrome"} — không còn dòng loại đó chưa có tên`
+      : "Mọi profile đã có tên — bấm \"Xoá tên đã điền\" để điền lại");
+  const start = parseInt($("#start"+k).value||"1",10), nums = freeNums(prefix, start);
+  if(!nums.length) return toast(`"${prefix}" không còn số trống từ ${numWord(tpl,start)} tới ${numWord(tpl,cap())}`);
+  const take = Math.min(empty.length, nums.length);
+  for(let i=0; i<take; i++) names[empty[i]] = fillTpl(tpl, nums[i]);
+  const skipped = nums[0] > start;
+  renderSelected();
+  const left = emptyRows().length;
+  if(empty.length > take) toast(`"${prefix}" chỉ còn ${nums.length} số → còn ${left} profile chưa có tên: chọn mẫu tên tiếp ở ô vàng bên dưới`);
+  else if(left) toast(`Đã điền ${take} tên — còn ${left} profile chưa có tên ở ô vàng bên dưới`);
+  else if(skipped) toast(`Đã bỏ qua số đã dùng, điền từ ${numWord(tpl, nums[0])}`);
+  $("#tpl"+k).value = ""; updateWarn(k);
+}
+function renderTplBox2(){
+  const box = $("#tplBox2"), empty = emptyRows().length;
+  const named = selected.length - empty;
+  if(!(named && empty)){ box.style.display = "none"; box.dataset.on = ""; return; }
+  if(!box.dataset.on){ box.innerHTML = `<div class="small" style="margin-bottom:6px"><b id="box2Title"></b></div>` + tplBlockHTML(2, "Mẫu tên tiếp"); wireTpl(2); box.dataset.on = "1"; }
+  box.style.display = "";
+  const ni = emptyRows("ix").length, nc = emptyRows("chrome").length;
+  $("#box2Title").textContent = `Còn ${empty} profile chưa có tên` + (ni && nc ? ` (${ni} ixBrowser, ${nc} Chrome)` : ni ? " (ixBrowser)" : " (Chrome)") + " — chọn tên cho các profile này:";
+}
+$("#tplBox1").innerHTML = tplBlockHTML(1, "Mẫu tên"); wireTpl(1);
+$("#namesClear").onclick = () => { names = {}; renderSelected(); updateWarn(1); };
+
+
+// ---------- đồng bộ cookie / profile mới từ Chrome hằng ngày
+async function openSync(){
+  $("#dlgTitle").textContent = "Đồng bộ từ Chrome chính";
+  $("#dlgBody").innerHTML = `<div class="empty">Đang đọc cookie của các profile…</div>`; $("#dlgFoot").innerHTML = "";
+  if(!dlg.open) dlg.showModal();
+  let r; try { r = await api("/api/sync/report"); } catch(e){ $("#dlgBody").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  const row = (x, checked, extra) => `<label class="prow" style="cursor:pointer"><input type="checkbox" class="syncCb" value="${esc(x.slug)}" ${checked?"checked":""} ${x.busy?"disabled":""}>
+      <span class="nm"><b>${esc(x.name)}</b> <span class="small muted">· chính đăng nhập từ ${esc(x.main||"?")}${x.copy?` · bản chép từ ${esc(x.copy)}`:" · bản chép đã đăng xuất"}</span>
+      ${x.main_session_only?`<div class="small muted">Bản chính đăng nhập kiểu "phiên tạm" (không ghi nhớ) — đồng bộ sẽ tự chuyển thành phiên lưu lâu</div>`:""}
+      ${x.failed_jobs.length?`<div class="small err">Tool đang báo văng: ${x.failed_jobs.map(esc).join(", ")}</div>`:""}${x.busy?`<div class="small muted">đang chạy job — bỏ qua</div>`:""}</span>${extra||""}
+      <button class="b sm" title="Mở bản chép của tool để đăng nhập thẳng (dùng khi chép cookie không giữ được phiên, vd. nick 2FA)" onclick="event.preventDefault(); openCopy('${esc(x.slug)}')">Mở bản chép</button></label>`;
+  const info = (x, btn) => `<div class="prow"><span class="nm">${esc(x.name)}${x.failed_jobs.length?` <span class="small err">· job lỗi: ${x.failed_jobs.map(esc).join(", ")}</span>`:""}</span>${btn?`<button class="b sm" onclick="openCopy('${esc(x.slug)}')">Mở bản chép để đăng nhập</button>`:""}</div>`;
+  const sec = (title, note, body) => `<div style="margin:10px 0 4px"><b>${title}</b> <span class="small muted">${note}</span></div><div class="plist" style="max-height:220px">${body}</div>`;
+  let html = "";
+  html += sec(`✅ Cần đồng bộ (${r.sync.length})`, "bản chép đã đăng xuất, bản chính đang đăng nhập", r.sync.map(x=>row(x,true)).join("") || `<div class="empty">Không có</div>`);
+  html += sec(`🕘 Bản chính có phiên mới hơn (${r.newer.length})`, "chỉ cần nếu nick vừa đăng nhập lại / tool báo văng (đã tick sẵn những nick tool báo văng)",
+              r.newer.map(x=>row(x, x.suggest)).join("") || `<div class="empty">Không có</div>`);
+  if(r.both_out.length) html += sec(`⛔ Cả hai bản đều đăng xuất (${r.both_out.length})`, "đăng nhập ở Chrome hằng ngày rồi mở lại hộp này — hoặc đăng nhập thẳng trên bản chép", r.both_out.map(x=>info(x,true)).join(""));
+  if(r.no_source.length) html += sec(`📦 Bản chính không còn trong Chrome hằng ngày (${r.no_source.length})`, "đăng nhập thẳng trên bản chép", r.no_source.map(x=>info(x,true)).join(""));
+  html += `<div style="margin-top:12px">${r.new.length
+      ? `<label><input type="checkbox" id="syncImport" ${r.daily_running?"disabled":"checked"}> Chép ${r.new.length} profile mới: ${r.new.map(n=>esc(n.name)).join(", ")}</label>
+         ${r.daily_running?`<div class="small err">Chrome hằng ngày đang chạy — thoát hẳn (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:""}`
+      : `<span class="small muted">Không có profile mới trong Chrome hằng ngày.</span>`}</div>
+    <div style="margin-top:8px"><label><input type="checkbox" id="syncRetry" checked> Đồng bộ xong thì tự <b>Thử lại</b> các job lỗi "đã đăng xuất / checkpoint" của profile đó</label></div>
+    <div class="small muted" style="margin-top:6px">Nick bật 2FA có thể bị Facebook huỷ phiên khi chép cookie sang trình duyệt khác → bấm "Mở bản chép" và đăng nhập thẳng.
+      Nick bị checkpoint → xử lý ở Chrome chính trước. Mỗi profile: đóng Chrome bản chép → chép cookie từ bản chính (giữ 3 bản cookie cũ dự phòng) → kiểm tra đã đăng nhập.
+      Không cần thoát Chrome hằng ngày. Sau khi đồng bộ, đừng mở cùng một nick ở cả Chrome chính và tool cùng lúc.</div>
+    <div id="syncLog" style="margin-top:10px"></div>`;
+  $("#dlgBody").innerHTML = html;
+  $("#dlgFoot").innerHTML = `<button class="b" onclick="openSync()">Dò lại</button><button class="b primary" id="syncGo">Đồng bộ các mục đã chọn</button>`;
+  $("#syncGo").onclick = runSync;
+}
+async function runSync(){
+  const slugs = [...document.querySelectorAll(".syncCb:checked")].map(c=>c.value);
+  const imp = $("#syncImport") && $("#syncImport").checked && !$("#syncImport").disabled;
+  if(!slugs.length && !imp) return toast("Chưa chọn mục nào");
+  try { await api("/api/sync/run", {slugs, import_new: imp, retry: $("#syncRetry").checked}); } catch(e){ return toast(e.message); }
+  $("#syncGo").disabled = true; $("#syncGo").textContent = "Đang đồng bộ…";
+  const poll = async () => {
+    const p = await api("/api/sync/progress");
+    $("#syncLog").innerHTML = `<div class="card" style="background:var(--bg); margin:0">${p.log.map(l=>`<div class="ev">${esc(l)}</div>`).join("") || "Đang bắt đầu…"}</div>`;
+    if(p.running) return setTimeout(poll, 1000);
+    $("#syncGo").textContent = "Xong"; toast("Đồng bộ xong"); loadProfiles(); refresh();
+  };
+  poll();
+}
+async function openCopy(slug){ try { await api("/api/profile/open", {slug}); toast("Đã mở bản chép — đăng nhập Facebook trong cửa sổ Chrome vừa mở, xong thì đóng cửa sổ đó"); } catch(e){ toast(e.message); } }
+$("#btnSync").onclick = openSync;
+
+// ---------- hàng chờ
+function grantChips(j){
+  return (j.grants||[]).map(g => `<span class="chip ${esc(g.status)}" title="${esc(g.detail||"")}">${esc(g.via_name||g.via_id)}: ${GST[g.status]||esc(g.status)}</span>`).join("");
+}
+function jobRow(j, kind, opts){
+  opts = opts || {};
+  const ids = (j.page_profile_id ? `<div class="id small">delegate <b>${esc(j.delegate_page_id||"?")}</b></div>` : "")
+    + `<div class="small muted">${j.category===RANDOM?"🎲 Ngẫu nhiên":esc(j.category)}</div>`;
+  let acts = `<button class="b sm" onclick="showPage(${j.id})">Xem</button>`;
+  const idle = !["creating","granting","waiting_confirm"].includes(j.status);
+  if(kind!=="failed" && idle) acts = `<button class="b sm" onclick="act(${j.id},'up')">↑</button><button class="b sm" onclick="act(${j.id},'down')">↓</button> ` + acts;
+  if(idle && !j.page_created) acts += ` <button class="b sm" onclick="renameJob(${j.id})">Đổi tên</button><button class="b sm danger" onclick="act(${j.id},'delete')">Xoá</button>`;
+  if(opts.grantQueue && j.status==="ready_grant") acts += ` <button class="b sm danger" onclick="act(${j.id},'skip_grant')">Bỏ khỏi hàng chờ</button>`;
+  if(j.can_focus) acts = `<button class="b sm primary" onclick="act(${j.id},'focus')">Mở cửa sổ</button> ` + acts;
+  if(kind==="failed") acts = `<button class="b sm primary" onclick="act(${j.id},'retry')">Thử lại</button>
+      ${j.shot?`<a class="b sm" href="/api/shots/${esc(j.shot)}" target="_blank">Ảnh</a>`:""} ` + acts;
+  const detail = kind==="failed" ? `<div class="err">${esc(j.error)}</div>` : `<div class="small muted">${esc(j.step||"")}</div>`;
+  const cb = (opts.grantQueue && j.status==="ready_grant")
+    ? `<input type="checkbox" class="q2cb" data-id="${j.id}" ${q2Sel.has(j.id)?"checked":""} onchange="toggleQ2Sel(${j.id}, this.checked)"> ` : "";
+  return `<tr><td>${cb}${esc(j.profile_name)}</td><td><b>${esc(j.page_name)}</b>${ids}</td>
+    <td><span class="st ${esc(j.status)}">${esc(STATUS[j.status]||j.status)}</span>${detail}</td>
+    <td>${grantChips(j)}</td><td class="acts">${acts}</td></tr>`;
+}
+function table(rows, kind, empty, opts){
+  return rows.length ? `<div class="tbl"><table><thead><tr><th>Profile</th><th>Page</th><th>Trạng thái</th><th>Via</th><th></th></tr></thead>
+    <tbody>${rows.map(j=>jobRow(j,kind,opts)).join("")}</tbody></table></div>` : `<div class="empty">${empty}</div>`;
+}
+// ---------- tick chọn + bỏ via khỏi hàng chờ pha 2
+let q2Sel = new Set();
+function toggleQ2Sel(id, on){ if(on) q2Sel.add(id); else q2Sel.delete(id); updateQ2Bar(); }
+function q2SelectAll(on){ document.querySelectorAll("#q2 .q2cb").forEach(cb => { cb.checked = on;
+  const id = +cb.dataset.id; if(on) q2Sel.add(id); else q2Sel.delete(id); }); updateQ2Bar(); }
+function updateQ2Bar(){ const del = $("#q2del"); if(del){ del.textContent = `Bỏ các via đã chọn (${q2Sel.size})`; del.disabled = !q2Sel.size; } }
+async function removeSelectedQ2(){
+  const ids = [...q2Sel];
+  if(!ids.length) return toast("Chưa chọn via nào");
+  if(!confirm(`Bỏ ${ids.length} Page khỏi hàng chờ pha 2?\nPage vẫn được giữ trong Nhật ký Page.`)) return;
+  for(const id of ids){ try { await api(`/api/jobs/${id}/skip_grant`, {}); } catch(e){} }
+  q2Sel.clear(); await refresh(); toast("Đã bỏ khỏi hàng chờ pha 2");
+}
+async function requeueGrant(id){ if(await act(id, "requeue")) toast('Đã đưa vào hàng chờ pha 2 — sang tab "Mời via" để chạy'); }
+async function act(id, a, body){ try { await api(`/api/jobs/${id}/${a}`, body||{}); await refresh(); if(["retry","delete"].includes(a)) loadProfiles(); return true; }
+  catch(e){ toast(e.message); return false; } }
+async function renameJob(id){ const j = STATE.jobs.find(x=>x.id===id); const n = prompt("Tên Page mới", j?.page_name||""); if(!n) return;
+  act(id, "rename", {page_name:n}); }
+
+// ---------- popup thông tin Page
+async function showPage(id){
+  const j = STATE.jobs.find(x=>x.id===id); if(!j) return;
+  const ev = await api(`/api/jobs/${id}/events`);
+  $("#dlgTitle").innerHTML = `${esc(j.page_name)} ${j.page_created ? `<span class="use ${j.used?"yes":"no"}">${j.used?"Đã dùng":"Chưa dùng"}</span>` : ""}`;
+  const vias = (j.grants||[]).length ? j.grants.map(g => `<div><span class="chip ${esc(g.status)}">${GST[g.status]||esc(g.status)}</span>
+      ${esc(g.via_name||"")} <span class="id muted">${esc(g.via_id)}</span> <span class="small muted">· ${esc(g.updated_at)}${g.detail?" · "+esc(g.detail):""}</span></div>`).join("")
+    : `<span class="muted">Chưa mời via nào</span>`;
+  const idRow = (label, v) => `<dt>${label}</dt><dd>${v ? `<span class="id">${esc(v)}</span> <button class="b sm" onclick="copy('${esc(v)}')">chép</button>` : `<span class="muted">—</span>`}</dd>`;
+  $("#dlgBody").innerHTML = `<dl class="info">
+      <dt>Tên Page</dt><dd>${esc(j.page_name)}</dd>
+      ${idRow("ID trang", j.page_profile_id)}
+      ${idRow("Delegate ID", j.delegate_page_id)}
+      <dt>Nick tạo</dt><dd>${esc(j.profile_name)}</dd>
+      <dt>Thời gian tạo</dt><dd>${esc(j.page_created_at || (j.page_created ? "?" : "Chưa tạo"))}</dd>
+      <dt>Hạng mục</dt><dd>${j.category===RANDOM?"🎲 Ngẫu nhiên (bốc lúc tạo)":esc(j.category)}</dd>
+      <dt>Avatar</dt><dd class="small">${esc((j.avatar||"").split("/").pop() || "—")}</dd>
+      <dt>Via quản trị</dt><dd>${vias}</dd>
+      <dt>Trạng thái</dt><dd><span class="st ${esc(j.status)}">${esc(STATUS[j.status]||j.status)}</span> ${j.error?`<div class="err">${esc(j.error)}</div>`:""}</dd>
+      ${j.used ? `<dt>Đánh dấu đã dùng lúc</dt><dd>${esc(j.used_at||"")}</dd>` : ""}
+    </dl>
+    <details><summary>Nhật ký chi tiết (${ev.length})</summary>
+      ${ev.map(e=>`<div class="ev"><span class="ts">${esc(e.ts)}</span>${esc(e.msg)}</div>`).join("")}</details>`;
+  $("#dlgFoot").innerHTML = (j.page_profile_id ? `<a class="b" href="https://www.facebook.com/profile.php?id=${esc(j.page_profile_id)}" target="_blank">Mở Page trên Facebook</a>` : "")
+    + (j.page_created ? (j.used ? `<button class="b" onclick="toggleUsed(${j.id}, false)">Đánh dấu CHƯA dùng</button>`
+                                : `<button class="b green" onclick="toggleUsed(${j.id}, true)">Đánh dấu ĐÃ dùng</button>`) : "");
+  if(!dlg.open) dlg.showModal();
+}
+async function toggleUsed(id, used){ if(await act(id, "used", {used})) { toast(used ? "Đã đánh dấu đã dùng" : "Đã đánh dấu chưa dùng"); showPage(id); } }
+
+// ---------- pha 2 (mời via) — tách ixBrowser / Chrome
+const SRC = {ix:"ixBrowser", chrome:"Chrome"};
+const srcOf = j => (j.profile_slug||"").startsWith("ix-") ? "ix" : "chrome";
+function renderGroup(src){
+  const jobs = STATE.jobs.filter(j => j.lane==="main" && srcOf(j)===src);
+  const ready = jobs.filter(j=>j.status==="ready_grant"), prep = jobs.filter(j=>j.status==="granting"),
+        wait = jobs.filter(j=>j.status==="waiting_confirm"), done = jobs.filter(j=>j.status==="done");
+  const on = (STATE.runner.grant_sources||[]).includes(src), foc = STATE.runner.focused;
+  const active = [...wait, ...prep].map(j => {
+    const via = (j.grants||[]).find(g=>["waiting_confirm","running"].includes(g.status)), isW = j.status==="waiting_confirm";
+    return `<div class="wait-row ${j.id===foc?"focused":""}"><div class="nm"><b>${esc(j.page_name)}</b> · ${esc(j.profile_name)}
+      <div class="small muted">${isW?"⏳ Chờ bạn xác nhận mật khẩu":"⚙️ Đang chuẩn bị"} · ${esc(via?.via_name||"")} · ${esc(j.step||"")}</div></div>
+      ${isW && j.can_focus?`<button class="b primary sm" onclick="act(${j.id},'focus')">Mở cửa sổ</button>`:""}</div>`;
+  }).join("");
+  const list = ready.length ? `<div class="tbl"><table><thead><tr><th>#</th><th>Page</th><th>Nick</th><th>Tạo lúc</th><th>Đã mời</th></tr></thead><tbody>${
+    ready.map((j,i)=>`<tr class="click" onclick="showPage(${j.id})"><td>${i+1}</td><td><b>${esc(j.page_name)}</b><div class="id small">${esc(j.delegate_page_id||"")}</div></td>
+      <td class="small">${esc(j.profile_name)}</td><td class="small">${esc((j.page_created_at||"").slice(5,16))}</td>
+      <td>${(j.grants||[]).filter(g=>g.status==="sent").map(g=>`<span class="chip sent">${esc(g.via_name)}</span>`).join("") || `<span class="small muted">chưa</span>`}</td></tr>`).join("")
+    }</tbody></table></div>` : `<div class="empty">Không có Page ${SRC[src]} nào chờ mời via.</div>`;
+  $("#g-"+src).innerHTML = `<h2>${src==="ix"?"🟣":"🔵"} ${SRC[src]} <span class="muted small">${ready.length} chờ · ${wait.length+prep.length} đang mời · ${done.length} xong</span>
+      <span class="spacer"></span>
+      <button class="b ${on?"":"green"}" onclick="toggleGrant('${src}', ${on})" ${!on && !ready.length && !prep.length && !wait.length ? "disabled" : ""}>
+        ${on ? "⏸ Dừng pha 2 " + SRC[src] : "▶ Chạy pha 2 cho " + SRC[src] + (ready.length ? " ("+ready.length+")" : "")}</button></h2>
+    ${active ? `<div style="margin-bottom:10px">${active}</div>` : ""}
+    <div class="small muted" style="margin:4px 0 6px">Danh sách chờ mời (theo thứ tự hàng chờ — kéo thứ tự ở tab Hàng chờ):</div>${list}`;
+  return {ready:ready.length, wait:wait.length};
+}
+function renderConfirm(){
+  const a = renderGroup("ix"), b = renderGroup("chrome"), wait = a.wait + b.wait;
+  $("#bConfirm").textContent = wait || "";
+  document.title = (wait ? `(${wait}) chờ xác nhận · ` : "") + "Tạo Page hàng loạt";
+  const srcs = STATE.runner.grant_sources || [];
+  $("#gSummary").textContent = `Chờ mời: ${a.ready} ixBrowser · ${b.ready} Chrome` + (srcs.length ? ` — đang chạy: ${srcs.map(x=>SRC[x]).join(" + ")}` : "");
+}
+async function toggleGrant(src, on){
+  await api(on ? "/api/grant/stop" : "/api/grant/start", {source: src});
+  toast(on ? `Dừng pha 2 ${SRC[src]}: không mở nick mới, nick đang làm vẫn làm nốt` : `Chạy pha 2 cho ${SRC[src]} — cửa sổ có hộp mật khẩu sẽ tự hiện`);
+  refresh();
+}
+$("#btnFocus").onclick = async () => { try { const r = await api("/api/confirm/next", {}); toast(r.job_id ? "Đã đưa cửa sổ lên" : "Không có nick nào chờ"); } catch(e){ toast(e.message); } };
+$("#autoNext").onchange = async e => { await api("/api/settings", {auto_next:e.target.checked}); };
+
+// ---------- nhật ký Page
+document.querySelectorAll("#lFilter button").forEach(b => b.onclick = () => { logFilter = b.dataset.f;
+  document.querySelectorAll("#lFilter button").forEach(x=>x.classList.toggle("active", x===b)); renderLog(); });
+$("#lSearch").oninput = () => renderLog();
+function renderLog(){
+  let rows = STATE.jobs.filter(j=>j.page_created).sort((a,b)=>(b.page_created_at||"").localeCompare(a.page_created_at||""));
+  const total = rows.length, unused = rows.filter(j=>!j.used).length;
+  $("#bLog").textContent = unused || "";
+  if(logFilter==="no") rows = rows.filter(j=>!j.used);
+  if(logFilter==="yes") rows = rows.filter(j=>j.used);
+  const q = $("#lSearch").value.trim().toLowerCase();
+  if(q) rows = rows.filter(j => [j.page_name,j.profile_name,j.page_profile_id,j.delegate_page_id].join(" ").toLowerCase().includes(q));
+  $("#lCount").textContent = `(${total} Page · ${unused} chưa dùng)`;
+  $("#lTable").innerHTML = rows.length ? `<table><thead><tr><th>Tên Page</th><th>Nick tạo</th><th>Thời gian tạo</th><th>Delegate ID</th><th>Via quản trị</th><th>Dùng</th><th></th></tr></thead><tbody>${
+    rows.map(j=>{
+      const need=(STATE.settings.vias||[]).length||2, sent=(j.grants||[]).filter(g=>g.status==="sent").length;
+      const inQ=["ready_grant","granting","waiting_confirm"].includes(j.status);
+      const runBtn = (sent<need && !inQ) ? `<button class="b sm primary" onclick="event.stopPropagation(); requeueGrant(${j.id})" title="Đưa vào hàng chờ pha 2 để mời quản trị viên">Chạy pha 2</button> ` : "";
+      return `<tr class="click" onclick="showPage(${j.id})"><td><b>${esc(j.page_name)}</b></td><td>${esc(j.profile_name)}</td>
+      <td class="small">${esc(j.page_created_at||"?")}</td><td class="id">${esc(j.delegate_page_id||"?")}</td><td>${grantChips(j)}</td>
+      <td><span class="use ${j.used?"yes":"no"}">${j.used?"Đã dùng":"Chưa dùng"}</span></td>
+      <td class="acts">${runBtn}<button class="b sm" onclick="event.stopPropagation(); showPage(${j.id})">Xem</button></td></tr>`;}).join("")}</tbody></table>`
+    : `<div class="empty">Chưa có Page nào${logFilter!=="all"||q?" khớp bộ lọc":""}.</div>`;
+}
+
+// ---------- cài đặt
+function renderVias(vias){
+  $("#viaList").innerHTML = vias.map((v,i)=>`<div class="via"><input type="text" data-i="${i}" value="${esc(v.url)}">
+     <span class="small muted" style="min-width:230px">${v.id?`${esc(v.name)} · <span class="id">${esc(v.id)}</span>`:"(chưa đọc ID)"}</span>
+     <button class="b sm danger" data-del="${i}">✕</button></div>`).join("");
+  $("#viaList").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { const s = readVias(true); s.splice(+b.dataset.del,1); renderVias(s); });
+}
+function readVias(keepEmpty){
+  const old = STATE.settings.vias;
+  return [...$("#viaList").querySelectorAll("input")].map(inp => { const o = old.find(v=>v.url===inp.value.trim());
+    return {url:inp.value.trim(), id:o?o.id:"", name:o?o.name:""}; }).filter(v=>keepEmpty || v.url);
+}
+$("#viaAdd").onclick = () => { const v = readVias(true); v.push({url:"",id:"",name:""}); renderVias(v);
+  const ins = $("#viaList").querySelectorAll("input"); ins[ins.length-1].placeholder = "https://www.facebook.com/..."; ins[ins.length-1].focus(); };
+function loadSettingsForm(s){
+  renderVias(s.vias); fillCatSelect("#sCat", s, s.category); fillCatSelect("#cat", s, s.category);
+  $("#sCats").value=(s.categories||[]).join("\n"); $("#catCount").textContent=`(${(s.categories||[]).length} hạng mục)`; $("#sAvatar").value=s.avatar_dir; $("#sConc").value=s.concurrency;
+  $("#sPrefetch").value=s.prefetch; $("#sMaxWin").value=s.max_windows; $("#sMinRam").value=s.min_free_ram;
+  $("#sStartMin").value=s.start_delay_min; $("#sStartMax").value=s.start_delay_max;
+  $("#sStepMin").value=s.step_delay_min; $("#sStepMax").value=s.step_delay_max;
+  $("#sTypeMin").value=s.type_min_ms; $("#sTypeMax").value=s.type_max_ms;
+  $("#sClose").checked=s.close_chrome; $("#sAuto").checked=s.auto_next; $("#sAutoPw").checked=!!s.auto_password; $("#pfN").textContent = s.prefetch;
+  $("#sMaxPer").value=s.max_per_name; $("#capN").textContent=s.max_per_name; $("#sCooldown").value=s.page_cooldown_days;
+  $("#sBirds").value=(s.birds||[]).join("\n"); $("#birdCount").textContent=`(${(s.birds||[]).length} tên)`;
+  $("#sBirdsEn").value=(s.birds_en||[]).join("\n"); $("#birdEnCount").textContent=`(${(s.birds_en||[]).length} tên)`;
+}
+$("#sSave").onclick = async () => {
+  try { const s = await api("/api/settings", {vias:readVias(), category:$("#sCat").value, categories:$("#sCats").value.split("\n"), avatar_dir:$("#sAvatar").value,
+      concurrency:+$("#sConc").value, prefetch:+$("#sPrefetch").value, max_windows:+$("#sMaxWin").value, min_free_ram:+$("#sMinRam").value,
+      close_chrome:$("#sClose").checked, auto_next:$("#sAuto").checked, auto_password:$("#sAutoPw").checked, max_per_name:+$("#sMaxPer").value,
+      page_cooldown_days:+$("#sCooldown").value,
+      start_delay_min:+$("#sStartMin").value, start_delay_max:+$("#sStartMax").value,
+      step_delay_min:+$("#sStepMin").value, step_delay_max:+$("#sStepMax").value,
+      type_min_ms:+$("#sTypeMin").value, type_max_ms:+$("#sTypeMax").value,
+      birds:$("#sBirds").value.split("\n"), birds_en:$("#sBirdsEn").value.split("\n")});
+    STATE.settings = s; loadSettingsForm(s); toast("Đã lưu cài đặt"); } catch(e){ toast(e.message); }
+};
+
+// ---------- pha 1 + làm mới
+$("#btnC1").onclick = async () => { const on = STATE.runner.create_on; await api(on ? "/api/create/stop" : "/api/create/start", {});
+  toast(on ? "Dừng pha 1: không mở nick mới, nick đang tạo làm nốt" : "Bắt đầu pha 1 — tạo Page"); refresh(); };
+
+async function loadProfiles(){ PROFILES = await api("/api/profiles"); renderProfiles(); renderSelected(); }
+async function refresh(){
+  try { STATE = await api("/api/state"); } catch(e){ return; }
+  if(!settingsLoaded){ loadSettingsForm(STATE.settings); settingsLoaded = true; }
+  $("#autoNext").checked = STATE.settings.auto_next;
+  const r = STATE.runner;
+  $("#pill1").textContent = r.create_on ? `Pha 1: chạy · ${r.phase1.length} nick` : (r.phase1.length ? `Pha 1: dừng dần · ${r.phase1.length}` : "Pha 1: dừng");
+  $("#pill1").className = "pill " + (r.create_on ? "on" : "off");
+  $("#pill2").textContent = r.grant_on ? `Pha 2: ${(r.grant_sources||[]).map(x=>SRC[x]).join(" + ")} · ${r.phase2.length} nick` : (r.phase2.length ? `Pha 2: dừng dần · ${r.phase2.length}` : "Pha 2: dừng");
+  $("#pill2").className = "pill " + (r.grant_on ? "on" : "off");
+  const hold = (r.create_on || r.grant_on) && r.hold_reason;
+  $("#pillHold").style.display = hold ? "" : "none"; $("#pillHold").textContent = hold ? "⏳ " + r.hold_reason : "";
+  $("#btnC1").textContent = r.create_on ? "⏸ Dừng pha 1" : "▶ Chạy pha 1 (tạo Page)";
+  $("#btnC1").className = "b " + (r.create_on ? "" : "primary");
+  const main = STATE.jobs.filter(j => j.lane==="main");
+  const p1 = main.filter(j => ["queued","creating"].includes(j.status));
+  const p2 = main.filter(j => ["ready_grant","granting","waiting_confirm"].includes(j.status));
+  const failed = STATE.jobs.filter(j => j.lane==="failed");
+  $("#q1Count").textContent = `(${p1.length})`; $("#q2Count").textContent = `(${p2.length})`; $("#fCount").textContent = `(${failed.length})`;
+  $("#bQueue").textContent = (p1.length + failed.length) || "";
+  const rgIds = new Set(p2.filter(j=>j.status==="ready_grant").map(j=>j.id));
+  [...q2Sel].forEach(id => { if(!rgIds.has(id)) q2Sel.delete(id); });
+  $("#q2bar").style.display = rgIds.size ? "flex" : "none";
+  if($("#q2all")) $("#q2all").checked = rgIds.size>0 && [...rgIds].every(id=>q2Sel.has(id));
+  $("#q1").innerHTML = table(p1, "main", "Trống — chọn profile ở tab đầu.");
+  $("#q2").innerHTML = table(p2, "main", "Không có Page nào chờ mời via.", {grantQueue:true});
+  updateQ2Bar();
+  $("#qFailed").innerHTML = table(failed, "failed", "Không có job lỗi.");
+  renderConfirm(); renderLog();
+}
+loadProfiles(); refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

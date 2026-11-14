@@ -1,0 +1,133 @@
+# AutoCampSet V2 — hệ thống tự lên camp quảng cáo Facebook (Ads Manager)
+
+Người dùng nói tiếng Việt → luôn trả lời bằng tiếng Việt.
+Project cũ (khảo sát, công cụ thử, profile Chrome đã đăng nhập): `/Users/mac/Documents/AutoCampSet`.
+Thư mục này (`/Users/mac/Documents/AutoCampSetV2`) là bản mới — nơi xây hệ thống hoàn chỉnh.
+
+## Đọc trước khi làm việc với Ads Manager
+1. **`docs/quy_trinh_len_camp.md`** — quy trình lên camp ĐÃ ĐĂNG THÀNH CÔNG, từng bước + selector + code. Làm theo đúng thứ tự.
+2. `docs/ui_map_ads_manager.md` — nhật ký khảo sát giao diện (nhiều thử nghiệm thất bại, đọc khi cần chi tiết/xử lý lỗi).
+
+## Kiến trúc mục tiêu (người dùng đã duyệt)
+```
+Web UI (localhost:8000)      Bot Telegram (thông báo xong/lỗi/checkpoint, Bật/Dừng, /jobs, /nicks)
+          └──────────┬───────────┘
+              Service layer
+                     │
+              HÀNG ĐỢI SQLite (job lưu ổ đĩa, tắt máy vẫn còn)
+                     │
+              Supervisor (tạo/giám sát worker, giới hạn số chạy song song, khôi phục job dở)
+          ┌──────────┼──────────┐
+       Worker      Worker      Worker   ← mỗi nick 1 worker (Playwright async)
+       Chrome/ixBrowser profile riêng   ← ixBrowser: Local API 127.0.0.1:53200 → connect_over_cdp
+```
+Yêu cầu thiết kế đã thống nhất: job chia bước (`job_steps`) để chạy lại không tạo trùng; lưu ID camp/nhóm/QC ngay sau khi tạo;
+trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp checkpoint/reauth → dừng nick + chụp ảnh + báo Telegram;
+"Dừng" là dừng mềm (xong bước hiện tại); bot Telegram chỉ nhận lệnh từ chat_id trong whitelist.
+
+## Hiện trạng
+- `page_manager/` + `QuanLyPage.command` + `data/pages.db`: tool Quản lý Page (chép từ project cũ, chạy được).
+  Bảng `pages(name, delegate_page_id, user_id, note)`. **delegate_page_id = Page ID dùng cho quảng cáo** (= cột `Link Object ID` khi xuất file).
+  Cùng APP_ID với bản cũ → đừng chạy cả hai cùng lúc (bản V2 sẽ mở nhầm cửa sổ bản cũ ở cổng 8790).
+- `autocamp/profiles.py`: quản lý profile Chrome. Chrome 136+ chặn cổng debug trên thư mục Chrome mặc định → mỗi profile
+  được chép sang `/Users/mac/Documents/AutoCampSet/chrome_profiles/<slug>/Default` (bỏ cache), sổ `profiles.json` ghi
+  slug → tên hiển thị, profile gốc, **cổng CDP cố định** (từ 9301). Worker/session khác: `ensure_running("TK 36")` → URL CDP
+  → `connect_over_cdp` (tự mở Chrome nếu chưa chạy; nhận tên hiển thị, slug hoặc "Profile 11").
+  Lệnh: `python -m autocamp.profiles list | import --all | import "<tên>" | open <tên> | close <tên>`.
+  `import` đòi thoát hẳn Chrome hằng ngày. Bản chép tách khỏi bản gốc (đăng nhập lại ở bên này không ảnh hưởng bên kia).
+  Đồng bộ: `python -m autocamp.profiles sync ["<tên>"]` / nút **🔄 Đồng bộ từ Chrome chính** trong tool Tạo Page — chép file
+  `Cookies` bản chính → bản chép (sqlite backup chỉ đọc, KHÔNG cần thoát Chrome hằng ngày; giữ 3 bản `Cookies.bak-*`), kiểm tra
+  c_user+xs; tự Thử lại job lỗi "đăng xuất/checkpoint"; chép profile mới (cần thoát Chrome hằng ngày). FB làm mới cookie `xs`
+  thường xuyên → "bản chính mới hơn" không có nghĩa bản chép văng (chỉ tick sẵn khi tool đang báo nick văng).
+  BẪY: đăng nhập FB không "ghi nhớ" → `c_user`/`xs` là cookie PHIÊN (is_persistent=0) → Chrome bản chép xoá ngay khi khởi
+  động → chép xong vẫn đăng xuất (vd. 31/8 Via Cổ, 2026-11-11). `sync_cookies` tự đổi cookie phiên *.facebook.com sang lưu
+  lâu 90 ngày trên bản chép (chỉ đổi cột hạn, giá trị mã hoá giữ nguyên) và coi phiên tạm là chưa đạt khi kiểm tra.
+- `page_factory/` + `TaoPage.command` (http://127.0.0.1:8791, chạy bằng venv có Playwright): tool **Tạo Page hàng loạt**, 2 pha.
+  Desktop có 2 biểu tượng (AppleScript app, ký ad-hoc): **Tạo Page.app** → `page_factory/launch.sh` (chạy nền, log
+  `data/page_factory.log`, đang chạy thì chỉ mở trình duyệt) và **Tắt Tạo Page.app** → `page_factory/stop.sh` (tắt tiến trình
+  giữ cổng 8791, hỏi lại nếu đang có profile chạy). Sửa hành vi bật/tắt = sửa 2 script này, không cần tạo lại app.
+  **Sao lưu Tạo Page.app** → `page_factory/backup.sh`: không cần tắt tool (sqlite `.backup`), lưu vào
+  `~/Documents/SaoLuu_TaoPage/<ngày_giờ>/` (đổi bằng TAOPAGE_BACKUP_DIR): du_lieu_tao_page.zip (data/) +
+  so_ix_mahoa.dmg (sổ ix AI_01, AES-256, mật khẩu người dùng gõ qua hộp thoại → hdiutil stdin) + hướng dẫn khôi phục.
+  Pha 1 (tự động): tick profile + tên Page → tạo Page (avatar ngẫu nhiên, Luôn mở cửa) → lưu ID → ĐÓNG Chrome → "chờ mời via".
+  Pha 2 (tab Mời via, người dùng ngồi xác nhận): danh sách chờ mời tách 2 nhóm ixBrowser / Chrome, mỗi nhóm có nút chạy riêng
+  (`grant_sources`); cuốn chiếu 1 nick chờ + N nick chuẩn bị sẵn, mời các via chính toàn quyền;
+  FB đòi mật khẩu MỖI lần mời → người dùng tự chọn mật khẩu tự điền (tool KHÔNG nhập/chọn mật khẩu).
+  Trước khi mời, đọc trang Quyền truy cập: via đã có quyền / đã được mời (dòng "Lời mời sẽ hết hạn sau N ngày" — kể cả
+  mời tay ngoài tool) → ghi nhận, KHÔNG mời lại; đủ 2 via thì job xong, đóng nick, sang nick kế tiếp (`fb.access_state`).
+  Chạy TUẦN TỰ (người dùng chốt): mỗi lúc 1 profile, xong/lỗi → đóng Chrome profile đó (kể cả cửa sổ mở sẵn) rồi mới
+  sang profile tiếp; mở via xong chờ ngẫu nhiên 10–20 giây; trước mỗi thao tác chính nghỉ ngẫu nhiên 3,5–6,5 giây (thao tác phụ: chọn gợi ý, bật công tắc, chuyển trang… = 60%), gõ TỪNG ký tự với độ trễ ngẫu nhiên riêng 150–200 ms (`fb.type_human`; tất cả ở Cài đặt). Ước tính (chưa tính FB tải trang): pha 1 ≈ 1 phút 35 – 2 phút 21/Page; pha 2 ≈ 1 phút 19 – 1 phút 55/nick (2 via, chưa tính lúc bạn xác nhận mật khẩu). Lỗi/checkpoint → hàng lỗi (+ ảnh). Hàng chờ pha 2 có TICK CHỌN + nút "Bỏ khỏi hàng chờ" (ready_grant→done, GIỮ Page trong nhật ký; vd. đã mời tay — `db.skip_grant`, bỏ nhiều cùng lúc). Tab **Nhật ký Page**: popup tên/ID/delegate/via/thời gian tạo + đánh dấu đã dùng; Page chưa mời đủ 2 via có nút "Chạy pha 2" (`db.requeue_grant` → ready_grant, rồi bấm chạy ở tab Mời via). DB `data/page_factory.db`; Page tạo xong tự vào `data/pages.db`.
+  Cờ `page_created` → không bao giờ tạo trùng. FB có 2 mẫu form tạo Trang ("Tên Trang" / "Tên Trang (bắt buộc)");
+  một số via (không phải tất cả) có thêm màn "Chọn loại Trang" sau khi tạo → tick **Doanh nghiệp**, chờ 5 giây, đóng popup che
+  (hộp "Tạo mã PIN" Messenger…), bấm Tiếp/Tiếp tục (bị che → bấm bằng lệnh). Page bỏ dở thường không có trong menu chuyển
+  trang → mở trang Page, bấm "Chuyển ngay". Page bỏ dở trình hướng dẫn: đóng hộp
+  "Chào mừng bạn đến với Trang mới" (Dùng Trang) + bù avatar. ID Page dự phòng: `/pages/?category=your_pages` (ở nick cá nhân).
+  Menu tài khoản = `role=dialog` có nút "Đăng xuất" (khung Messenger cũng là dialog).
+  Hộp "Bạn đang ở chế độ ngủ" (nick bật giờ nghỉ, hiện ban đêm, che toàn trang) → tự bấm OK (`dismiss_blocking_popups`, gọi trong goto + trước thao tác chính).
+  Tên Page: ô Mẫu tên gợi ý 50 tên chim ("Chim chào mào {chu}" → một…mười lăm), mỗi tên tối đa 15 Page (Cài đặt);
+  profile ixBrowser gợi ý 50 tên chim tiếng Anh kiểu B ("Robin Bird {en}" → One…Fifteen); mẫu {en} chỉ điền dòng ix, {chu}
+  chỉ điền dòng Chrome; tự bỏ số đã dùng + cảnh báo nên bắt đầu từ số nào; thiếu số → ô mẫu tên thứ hai; server chặn tên trùng.
+  GIÃN CÁCH tạo Page theo nick (Cài đặt `page_cooldown_days`, mặc định 6): thêm job mà nick có Page gần nhất trong Nhật ký
+  < N ngày / đang có job chờ tạo / chọn 2 lần trong lượt → server trả 409 `cooldown` + danh sách → popup: tick bỏ nick hoặc
+  "Vẫn tạo tất cả" (gửi lại với `force`). Danh sách profile có nhãn 🕒 số ngày từ Page gần nhất.
+  Hạng mục: chọn cố định hoặc "🎲 Ngẫu nhiên" (bốc cho từng Page lúc tạo, ghi lại vào job) trong 8 hạng mục đã kiểm tra
+  có trong gợi ý FB: Kinh doanh, Kinh doanh tại nhà, Dịch vụ kinh doanh, Trung tâm kinh doanh, Mua sắm & bán lẻ,
+  Trung tâm mua sắm, Dịch vụ mua sắm, Khu vực mua sắm (sửa ở Cài đặt).
+  SONG NGỮ: FB trên Chrome = tiếng Việt, trên ixBrowser = tiếng Anh (giả lập en-US). Mọi chữ giao diện ở bảng `T` trong
+  `page_factory/fb.py` (Việt + Anh); hạng mục tự đổi tên Anh qua `CATEGORY_EN` (Home Businesses, Business service,
+  Shopping & retail…). Đã chạy thật tạo Page tiếng Anh trên ix #13 (2026-11-10). Gặp chữ mới → thêm biến thể vào `T`.
+  Nhận diện nick: cookie `c_user` = nick cá nhân, `i_user` = đang ở danh nghĩa Page.
+  TỰ NHẬP MẬT KHẨU (người dùng tự viết & tự quản lý, 2026-11-11): `page_factory/auto_pw.py` (`confirm_reauth`) + `Runner._try_auto_password`, sau công tắc Cài đặt `auto_password` (MẶC ĐỊNH TẮT); mật khẩu ở Keychain macOS (service `autocampset-fb`, account = slug profile, cần `keyring` trong venv). Kết quả khác ok → quay về chờ xác nhận tay; `blocked` → checkpoint. Claude KHÔNG sửa/chạy thử phần này; khi Claude test pha 2 thì để công tắc TẮT. Ô NHẬP MẬT KHẨU ở tab Cài đặt (danh sách nick + ô mật khẩu, nút "Lưu mật khẩu vào Keychain") lưu thẳng vào Keychain qua `/api/passwords` (GET chỉ trả has_pw, KHÔNG trả mật khẩu; POST {set:{slug:pw}} → keyring; `-`=xoá); server không ghi mật khẩu ra log/DB/settings. CLI thay thế: `page_factory/luu_matkhau.py`.
+- `autocamp/ix.py`: nguồn profile **ixBrowser không cần Local API** (gói Miễn phí không có API). Dùng CHUNG sổ capture
+  `~/Desktop/AI_01/logs/ix_profiles.json` + khoá `AI_01/logs/launch.lock` với project AI_01 (`ix_core.py`): chạy lại lệnh gốc
+  của ix (giữ proxy + vân tay `--extended-parameters`) thêm `--remote-debugging-port` = 9555 + thứ tự key trong sổ; đóng = SIGTERM.
+  Slug `ix-13`… Capture hồ sơ mới làm ở AI_01. Hồ sơ đang mở tay trong ix → từ chối; AI_01 đang dùng → hoãn 60s.
+  ix cập nhật nhân (`ixBrowser-Resources/chrome/151-xxxx`) → phải capture lại. Tool Tạo Page hiện cả [Chrome] và [ix].
+- `devtools/fb_explore.py`: đọc/thao tác giao diện qua CDP — `launch "<profile>"` rồi `snap/goto/click/shot`, hoặc `-p <profile>`.
+- `devtools/fb_pin.py`: thả ghim theo toạ độ trên bản đồ — **chưa ổn định, không dùng trong worker**.
+- `video chạy quảng cảo/` (chú ý chữ "cảo"): video1–4.mp4 — worker phải **tự tải lên** thư viện của từng tài khoản QC.
+- **Worker lên camp** `autocamp/camp_worker.py` + `autocamp/camp_db.py` (DB `data/camp.db`, ảnh lỗi `data/camp_shots/`):
+  1 job = 1 chiến dịch/1 nhóm/1 quảng cáo, chạy 15 bước theo `docs/quy_trinh_len_camp.md`, lưu bước xong + ID ngay → chạy lại
+  tiếp từ bước dở, không tạo trùng. MẶC ĐỊNH chỉ bản nháp (dừng trước "Đăng" → `draft_ready`); Đăng khi job có `--publish`
+  hoặc `allow-publish <id>` rồi `run`. Lệnh: `$PY -m autocamp.camp_worker add --profile --act --name --delegate --audience
+  --video --budget [--start HH:MM] [--publish] | run <id> | list | show <id> | allow-publish <id>`.
+  NGÀY BẮT ĐẦU LUÔN = HÔM SAU của ngày đăng (GMT+7), giờ mặc định 04:30 (người dùng chốt 2026-11-14); worker đặt lại
+  ngày này + kiểm tra điểm cải thiện AI ngay trước khi bấm Đăng.
+  ĐÃ CHẠY THẬT 2026-11-14: job #1 "15/11 Lagi BT (thu worker)" và #2 "16/11 Lagi BT (thu worker 2)" (TK-36, Hana 2)
+  → draft_ready, rà 3 cấp không lỗi (~7 phút/job). Job #2 ĐÃ ĐĂNG bằng worker (2026-11-14, người dùng cho phép) →
+  "Đã lên lịch" từ 15/11/2026 04:30. Job #1 vẫn là bản nháp.
+  Bài học: `--delegate` phải là delegate ID (pages.db), KHÔNG phải ID trang/URL Page; worker tự đóng tab nó mở (tab Ads Manager
+  ngốn RAM, máy 8 GB); thư viện đã có video trùng tên → chọn lại, không tải thêm.
+- **Web lên camp + hàng đợi + bot Telegram** (2026-11-14) — `camp_web/server.py` (http://127.0.0.1:8000, nhấp đúp `LenCamp.command`):
+  1 tiến trình chạy cả web, hàng đợi `autocamp/camp_runner.py` (RUNNER: lấy job 'pending', chạy LẦN LƯỢT từng job bằng
+  CampWorker; Bật/Dừng — Dừng = dừng MỀM trước bước kế tiếp, job về 'pending'; khởi động lại: 'running' → 'pending')
+  và bot `autocamp/camp_bot.py` (bot RIÊNG, KHÔNG dùng chung bot AI_01; gọi Bot API bằng urllib long polling).
+  Nhập job QUA WEB (người dùng chốt): bảng nhiều dòng — nick, TK QC, Trang (từ data/pages.db), đối tượng đã lưu, video
+  (thư mục video), ngân sách, GIỜ, tên camp (tự gợi ý "dd/mm <đối tượng>" theo ngày mai), tick **Đăng** = cho phép worker
+  tự bấm Đăng. Token bot ở Keychain (service `autocampset-camp-bot`, account `token`), nhập ở tab Bot của web; ghép chat
+  bằng `/start <mã 6 số>` (mã 1 lần) → chỉ chat đó điều khiển (setting `bot_chat_id`). Bot: báo bắt đầu/nháp xong/đã đăng/
+  lỗi (kèm ảnh)/checkpoint; lệnh /menu /jobs /job N /run N /publish N (LUÔN hỏi lại [✅ Đăng][Huỷ]) /on /off /nicks.
+  Đã thử: API web, chặn dữ liệu sai/Origin lạ, lệnh bot + ghép chat (giả lập, chưa có token thật). CHƯA chạy hàng đợi với job thật.
+- Chưa có: chạy song song nhiều nick (Supervisor) — hiện mỗi lúc 1 job. V2 chưa có venv; tạm dùng `/Users/mac/Documents/AutoCampSet/.venv/bin/python` (có Playwright 1.60).
+
+## Quyết định đã chốt (không bàn lại trừ khi người dùng yêu cầu)
+- Tạo camp bằng nút **Tạo** trên giao diện. KHÔNG nhập file CSV (bị chặn đăng #3738001; nhân bản không gỡ được cờ).
+- Vị trí (ghim) lấy từ **đối tượng đã lưu chế độ thường**, mỗi tài khoản QC có sẵn 10 đối tượng (10 tỉnh) do người dùng tạo.
+- Trang chọn theo **delegate ID** lấy từ `data/pages.db` (việc còn phải thử: ô tìm Trang có tìm được bằng ID không).
+- **Không dùng bất kỳ Advantage+ nào** (ngân sách, đối tượng, vị trí QC, điểm cải thiện AI, "Áp dụng đề xuất").
+- Cố định: Lượt tương tác · Đấu giá · ngân sách cấp nhóm QC · Đích đến tin nhắn · Tăng tối đa số cuộc trò chuyện · chỉ Facebook · chỉ di động.
+
+## Phần người dùng tự làm (không tự động)
+Đăng nhập nick; xác thực lại từng tài khoản QC (FB đòi reauth riêng mỗi tài khoản); tạo 10 đối tượng đã lưu/tài khoản;
+cấp quyền Page cho nick; nhập Page + delegate ID vào tool Quản lý Page; để video vào thư mục video.
+
+## Quy tắc an toàn khi thao tác Ads Manager
+- **Mặc định chỉ tạo bản nháp.** Chỉ bấm **Đăng** khi người dùng cho phép rõ ràng trong lần yêu cầu đó (đăng = tiêu tiền).
+- Không dùng "Xem lại và đăng (N)" ở trang danh sách (đăng mọi bản nháp của tài khoản).
+- Không tự nhập mật khẩu / vượt checkpoint / reauth — dừng và nhờ người dùng.
+- Không nhấn Escape trong màn chỉnh sửa; không bấm "Áp dụng ngay"/đề xuất; không xoá camp/đối tượng của người dùng khi chưa được phép.
+- Tài khoản thử nghiệm: Hana 2 `1049373589722426` (có camp thật "23/9 Đình Đạt Huế", "22/9 HT2" — không sửa camp thật).
+
+## Cách người dùng ra lệnh (ví dụ)
+- "Lên camp: tài khoản 1049373589722426, tỉnh lagi BT, Page delegate 1320151624514817, video1.mp4, 280.000đ/ngày, bắt đầu 4:30 ngày mai — chỉ tạo nháp" / "… — đăng luôn".
+- "Dựng khung V2 theo kiến trúc trong CLAUDE.md."

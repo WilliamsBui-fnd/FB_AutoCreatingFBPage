@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý Page</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1c1e21; --muted: #65676b; --line: #e4e6eb;
+    --blue: #1877f2; --blue-d: #166fe5; --red: #e41e3f; --warn-bg: #fff8e1; --warn: #8a6d00;
+    --ok: #31a24c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line);
+           padding: 12px 24px; display: flex; gap: 12px; align-items: center; }
+  header h1 { font-size: 18px; margin: 0 12px 0 0; white-space: nowrap; }
+  #count { color: var(--muted); white-space: nowrap; }
+  #search { flex: 1; max-width: 420px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px;
+            font-size: 14px; background: var(--bg); }
+  .spacer { flex: 1; }
+  button, .btn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+                 padding: 7px 12px; border-radius: 8px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  button:hover, .btn:hover { background: #f0f2f5; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  button.primary:hover { background: var(--blue-d); }
+  button.danger { color: var(--red); }
+  button.plus { width: 38px; height: 38px; padding: 0; font-size: 22px; line-height: 1; border-radius: 50%; }
+  main { padding: 20px 24px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden;
+          box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); background: #fafbfc; }
+  tr:last-child td { border-bottom: 0; }
+  td.name { font-weight: 600; }
+  td.note { color: var(--muted); max-width: 260px; }
+  .id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .copy { border: 0; background: none; padding: 2px 6px; color: var(--blue); cursor: pointer; font-size: 12px; }
+  .copy:hover { text-decoration: underline; background: none; }
+  .actions { white-space: nowrap; text-align: right; }
+  .actions button { padding: 4px 10px; font-size: 13px; }
+  .empty { text-align: center; color: var(--muted); padding: 48px; background: var(--card); border-radius: 10px; }
+
+  dialog { border: 0; border-radius: 12px; padding: 0; width: min(640px, 94vw);
+           box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  .dlg-head { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; }
+  .dlg-head h2 { margin: 0; font-size: 17px; flex: 1; }
+  .dlg-body { padding: 16px 20px; display: grid; gap: 14px; }
+  .dlg-foot { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+  .tabs { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 8px; }
+  .tabs button { flex: 1; border: 0; background: none; }
+  .tabs button.active { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.1); font-weight: 600; }
+  .paste-box { display: grid; gap: 8px; }
+  .dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted);
+              background: var(--bg); min-height: 90px; outline: none; }
+  .dropzone:focus { border-color: var(--blue); color: var(--text); }
+  .dropzone.done { border-color: var(--ok); color: var(--ok); border-style: solid; }
+  .hint { color: var(--muted); font-size: 12px; }
+  label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
+  label small { font-weight: 400; color: var(--muted); }
+  input[type=text], textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; width: 100%; }
+  input.id { font-size: 14px; }
+  input:focus, textarea:focus { outline: 2px solid rgba(24,119,242,.25); border-color: var(--blue); }
+  .warnings { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px 10px 28px; margin: 0; }
+  .warnings li + li { margin-top: 4px; }
+  .error { color: var(--red); font-weight: 600; }
+  .hidden { display: none !important; }
+  #confirmDlg { width: min(420px, 92vw); }
+  #confirmDlg .dlg-body { font-size: 15px; }
+  #confirmDlg b { word-break: break-word; }
+  button.danger-solid { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+  button.danger-solid:hover { background: #c9162f; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #323436; color: #fff;
+           padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Quản lý Page</h1>
+  <span id="count"></span>
+  <input id="search" type="search" placeholder="Tìm theo tên, ID, ghi chú…">
+  <span class="spacer"></span>
+  <a class="btn" href="/api/export.csv">Xuất CSV</a>
+  <button class="primary plus" id="btnAdd" title="Thêm Page">+</button>
+</header>
+
+<main>
+  <table id="table">
+    <thead>
+      <tr>
+        <th>Tên Page (NAME)</th>
+        <th>delegatePageID <small>(Link Object ID)</small></th>
+        <th>USER_ID</th>
+        <th>Ghi chú</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty hidden" id="empty">Chưa có Page nào. Bấm <b>+</b> để thêm.</div>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form" novalidate>
+    <div class="dlg-head">
+      <h2 id="dlgTitle">Thêm Page</h2>
+      <button type="button" class="copy" id="btnClose" title="Đóng">✕</button>
+    </div>
+    <div class="dlg-body">
+      <div class="tabs" id="tabs">
+        <button type="button" data-tab="paste" class="active">Dán mã nguồn trang</button>
+        <button type="button" data-tab="manual">Nhập thủ công</button>
+      </div>
+
+      <div class="paste-box" id="pasteBox">
+        <div class="dropzone" id="dropzone" tabindex="0">
+          Bấm vào đây rồi <b>Cmd+V</b> để dán mã nguồn trang<br>
+          <span class="hint">Trên trang Page: Cmd+Option+U → Cmd+A → Cmd+C</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center">
+          <button type="button" id="btnClipboard">📋 Lấy thẳng từ clipboard</button>
+          <span class="hint" id="pasteStatus"></span>
+        </div>
+      </div>
+
+      <ul class="warnings hidden" id="warnings"></ul>
+
+      <label>Tên Page (NAME)
+        <input type="text" name="name" required autocomplete="off">
+      </label>
+      <label>delegatePageID <small>— Page ID dùng cho quảng cáo, điền vào cột Link Object ID</small>
+        <input type="text" name="delegate_page_id" class="id" inputmode="numeric" autocomplete="off" placeholder="vd. 1320151624514817">
+      </label>
+      <label>USER_ID <small>— ID trên link profile.php?id= (không bắt buộc)</small>
+        <input type="text" name="user_id" class="id" inputmode="numeric" autocomplete="off" placeholder="vd. 61594346351827">
+      </label>
+      <label>Ghi chú <small>(nick quản lý, tỉnh…)</small>
+        <input type="text" name="note" autocomplete="off">
+      </label>
+      <div class="error hidden" id="formError"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" id="btnCancel">Hủy</button>
+      <button type="submit" class="primary" id="btnSave">Lưu</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirmDlg">
+  <div class="dlg-head"><h2>Xóa Page</h2></div>
+  <div class="dlg-body"><div>Bạn có muốn xóa <b id="confirmName"></b>?</div></div>
+  <div class="dlg-foot">
+    <button type="button" id="confirmNo">Hủy</button>
+    <button type="button" class="danger-solid" id="confirmYes">OK</button>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let pages = [];
+let editingId = null;
+
+async function api(method, url, body) {
+  const opt = { method, headers: {} };
+  if (body !== undefined) {
+    opt.headers["Content-Type"] = "application/json";
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Lỗi ${r.status}`);
+  return data;
+}
+
+function norm(s) {
+  return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+}
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+async function copy(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Đã copy ${label}: ${text}`);
+  } catch {
+    prompt("Copy thủ công:", text);
+  }
+}
+
+function el(tag, props = {}, children = []) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  for (const c of [].concat(children)) if (c != null) e.append(c);
+  return e;
+}
+
+function idCell(value, copies) {
+  const td = el("td");
+  if (!value) { td.append(el("span", { className: "hint", textContent: "—" })); return td; }
+  td.append(el("span", { className: "id", textContent: value }));
+  for (const [label, text] of copies) {
+    const b = el("button", { className: "copy", type: "button", textContent: label });
+    b.onclick = () => copy(text, label);
+    td.append(b);
+  }
+  return td;
+}
+
+function render() {
+  const q = norm($("#search").value.trim());
+  const list = pages.filter(p => !q ||
+    norm([p.name, p.delegate_page_id, p.user_id, p.note].join(" ")).includes(q));
+  const tbody = $("#rows");
+  tbody.replaceChildren();
+  for (const p of list) {
+    const tr = el("tr");
+    tr.append(el("td", { className: "name", textContent: p.name }));
+    tr.append(idCell(p.delegate_page_id, [["copy", p.delegate_page_id], ["o:", `o:${p.delegate_page_id}`]]));
+    tr.append(idCell(p.user_id, [["copy", p.user_id || ""]]));
+    tr.append(el("td", { className: "note", textContent: p.note || "" }));
+    const edit = el("button", { type: "button", textContent: "Sửa" });
+    edit.onclick = () => openDialog(p);
+    const del = el("button", { type: "button", className: "danger", textContent: "Xóa" });
+    del.onclick = () => removePage(p);
+    tr.append(el("td", { className: "actions" }, [edit, " ", del]));
+    tbody.append(tr);
+  }
+  $("#table").classList.toggle("hidden", pages.length === 0);
+  $("#empty").classList.toggle("hidden", pages.length !== 0);
+  $("#count").textContent = q ? `${list.length}/${pages.length} Page` : `${pages.length} Page`;
+}
+
+async function load() {
+  try { pages = await api("GET", "/api/pages"); render(); }
+  catch (e) { toast(e.message); }
+}
+
+// ---------- dialog ----------
+const form = $("#form");
+const fld = (n) => form.elements.namedItem(n);
+
+function setTab(tab) {
+  for (const b of $("#tabs").children) b.classList.toggle("active", b.dataset.tab === tab);
+  $("#pasteBox").classList.toggle("hidden", tab !== "paste");
+  if (tab === "paste") $("#dropzone").focus();
+  else fld('name').focus();
+}
+
+function showWarnings(list) {
+  const ul = $("#warnings");
+  ul.replaceChildren(...(list || []).map(w => el("li", { textContent: w })));
+  ul.classList.toggle("hidden", !list || list.length === 0);
+}
+
+function showError(msg) {
+  const e = $("#formError");
+  e.textContent = msg || "";
+  e.classList.toggle("hidden", !msg);
+}
+
+function resetPasteState() {
+  const dz = $("#dropzone");
+  dz.classList.remove("done");
+  dz.innerHTML = 'Bấm vào đây rồi <b>Cmd+V</b> để dán mã nguồn trang<br>' +
+    '<span class="hint">Trên trang Page: Cmd+Option+U → Cmd+A → Cmd+C</span>';
+  $("#pasteStatus").textContent = "";
+}
+
+function openDialog(page) {
+  editingId = page ? page.id : null;
+  $("#dlgTitle").textContent = page ? "Sửa Page" : "Thêm Page";
+  form.reset();
+  fld('name').value = page?.name || "";
+  fld('delegate_page_id').value = page?.delegate_page_id || "";
+  fld('user_id').value = page?.user_id || "";
+  fld('note').value = page?.note || "";
+  showWarnings([]);
+  showError("");
+  resetPasteState();
+  $("#dlg").showModal();
+  setTab(page ? "manual" : "paste");
+}
+
+function closeDialog() { $("#dlg").close(); }
+
+function applyExtract(r) {
+  if (r.name) fld('name').value = r.name;
+  if (r.delegate_page_id) fld('delegate_page_id').value = r.delegate_page_id;
+  if (r.user_id) fld('user_id').value = r.user_id;
+  showWarnings(r.warnings);
+  const dz = $("#dropzone");
+  const size = r.source_size || 0;
+  const kb = size < 1024 ? `${size} byte` : `${Math.round(size / 1024)} KB`;
+  const ok = !!r.delegate_page_id;
+  dz.classList.toggle("done", ok);
+  dz.textContent = ok
+    ? `✓ Đã đọc ${kb} mã nguồn: ${r.name || "(không rõ tên)"}`
+    : `Đã đọc ${kb} mã nguồn nhưng chưa lấy đủ thông tin — xem cảnh báo bên dưới.`;
+  if (ok) fld('note').focus();
+}
+
+async function extractFrom(promise) {
+  $("#pasteStatus").textContent = "Đang trích xuất…";
+  showError("");
+  try { applyExtract(await promise); $("#pasteStatus").textContent = ""; }
+  catch (e) { $("#pasteStatus").textContent = ""; showError(e.message); }
+}
+
+// Bắt Cmd+V ở bất kỳ đâu trong hộp thoại (trừ khi đang gõ trong ô nhập)
+document.addEventListener("paste", (ev) => {
+  if (!$("#dlg").open || $("#pasteBox").classList.contains("hidden")) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  ev.preventDefault();                      // không render vài MB chữ vào ô
+  const text = ev.clipboardData.getData("text/plain") || ev.clipboardData.getData("text/html");
+  if (!text.trim()) { showError("Clipboard trống."); return; }
+  extractFrom(api("POST", "/api/extract", { source: text }));
+});
+$("#btnClipboard").onclick = () => extractFrom(api("POST", "/api/extract-clipboard", {}));
+$("#tabs").onclick = (ev) => { if (ev.target.dataset.tab) setTab(ev.target.dataset.tab); };
+$("#btnClose").onclick = closeDialog;
+$("#btnCancel").onclick = closeDialog;
+
+form.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const data = Object.fromEntries(new FormData(form));
+  showError("");
+  $("#btnSave").disabled = true;
+  try {
+    if (editingId) await api("PUT", `/api/pages/${editingId}`, data);
+    else await api("POST", "/api/pages", data);
+    closeDialog();
+    toast(editingId ? "Đã cập nhật" : `Đã thêm: ${data.name}`);
+    await load();
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    $("#btnSave").disabled = false;
+  }
+});
+
+function askConfirm(name) {
+  const dlg = $("#confirmDlg");
+  $("#confirmName").textContent = name;
+  return new Promise((resolve) => {
+    const done = (v) => { dlg.close(); resolve(v); };
+    $("#confirmYes").onclick = () => done(true);
+    $("#confirmNo").onclick = () => done(false);
+    dlg.oncancel = (ev) => { ev.preventDefault(); done(false); };   // phím Esc = Hủy
+    dlg.showModal();
+    $("#confirmYes").focus();                                        // Enter = OK
+  });
+}
+
+async function removePage(p) {
+  if (!(await askConfirm(p.name))) return;
+  try { await api("DELETE", `/api/pages/${p.id}`); toast("Đã xóa"); await load(); }
+  catch (e) { toast(e.message); }
+}
+
+$("#btnAdd").onclick = () => openDialog(null);
+$("#search").addEventListener("input", render);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "+" && !$("#dlg").open && !$("#confirmDlg").open && document.activeElement.tagName !== "INPUT") openDialog(null);
+});
+
+load();
+</script>
+</body>
+</html>

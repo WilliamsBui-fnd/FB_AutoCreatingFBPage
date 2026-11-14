@@ -1,0 +1,17 @@
+# Dữ liệu chạy thật — KHÔNG đưa lên git (DB nick/Page/job, ảnh chụp màn hình có thông tin tài khoản, nhật ký)
+data/
+
+# Video quảng cáo (file lớn, nội dung riêng) — worker tự tải lên từ thư mục này trên máy
+video chạy quảng cảo/
+
+# Bí mật / môi trường (token bot ở Keychain, không ở file — phòng khi có ai tạo .env)
+.env
+*.env
+*.pem
+*.key
+
+# Python / macOS
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
