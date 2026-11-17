@@ -60,6 +60,7 @@ class Runner:
         self.browsers = {}
         self.launched = set()         # slug do tool tự mở Chrome
         self.last_error = None
+        self.create_stop = None       # câu lỗi khiến pha 1 TỰ DỪNG (giữ tới khi bấm Chạy pha 1 lại)
         self.hold_reason = None       # vì sao đang không mở thêm Chrome
         self.exclude = {}             # job_id -> ID các Page cùng tên có từ trước khi tạo
         self.cooldown = {}            # slug -> thời điểm được thử mở lại (ix đang đủ profile chạy)
@@ -110,7 +111,8 @@ class Runner:
 
     async def _tick(self):
         if not (self.create_on or self.grant_on):
-            self.hold_reason = None
+            if not self.create_stop:   # giữ câu lỗi "đã dừng pha 1" trên giao diện
+                self.hold_reason = None
             return
         st = db.get_settings()
         now = time.time()
@@ -198,6 +200,17 @@ class Runner:
         fresh = [p for p in imgs if str(p) not in used]
         return str(random.choice(fresh or imgs))
 
+    def _halt_create(self, job_id, reason):
+        """Gặp lỗi khi TẠO Page → DỪNG pha 1 ngay, không chạy tiếp profile khác (tránh Facebook chặn thêm nick).
+        Giữ đúng câu lỗi để hiện lên giao diện tới khi người dùng bấm 'Chạy pha 1' lại."""
+        reason = str(reason)[:400]
+        self.last_error = reason
+        self.create_stop = reason
+        if self.create_on:
+            self.create_on = False
+            db.log(job_id, f"⛔ DỪNG PHA 1 (không tạo Page tiếp): {reason}. Xử lý xong thì bấm 'Chạy pha 1' lại.")
+        self.hold_reason = "⛔ Đã dừng pha 1: " + reason
+
     # ------------------------------------------------------------ chạy 1 job
     async def _run(self, job_id, phase):
         job = db.get_job(job_id)
@@ -235,12 +248,18 @@ class Runner:
             ok = True
         except CreateFailed as e:
             db.to_failed(job_id, "failed", f"Không tạo được Page: {e}", await self._shot(page, job_id, "create"))
+            if phase == 1:
+                self._halt_create(job_id, f"Facebook báo lỗi khi tạo Page: {e}")
         except fb.Blocked as e:
             db.to_failed(job_id, "checkpoint", str(e), await self._shot(page, job_id, "checkpoint"))
+            if phase == 1:
+                self._halt_create(job_id, f"Nick bị chặn/checkpoint khi tạo Page: {e}")
         except Exception as e:
             traceback.print_exc()
             msg = str(e).split("\n")[0][:300] or e.__class__.__name__
             db.to_failed(job_id, "failed", msg, await self._shot(page, job_id, "error"))
+            if phase == 1:
+                self._halt_create(job_id, f"Lỗi khi tạo Page: {msg}")
         finally:
             for v in db.grants_for(job_id).values():
                 if v["status"] in ("running", "waiting_confirm"):
@@ -462,6 +481,7 @@ class Runner:
                 "phase2": [k for k, j in items if j["phase"] == 2],
                 "waiting": [k for k, j in items if j["waiting"]],
                 "focused": self.focused, "hold_reason": self.hold_reason,
+                "create_stop": self.create_stop,
                 "ram_free": self._ram[1], "last_error": self.last_error}
 
 

@@ -316,6 +316,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"created": db.add_jobs(items, cat)}, 201)
             if path in ("/api/create/start", "/api/create/stop"):
                 RUNNER.create_on = path.endswith("start")
+                if path.endswith("start"):   # bấm Chạy pha 1 lại → xoá trạng thái "đã dừng vì lỗi"
+                    RUNNER.create_stop = None
+                    RUNNER.hold_reason = None
                 return self._json(RUNNER.status())
             if path in ("/api/grant/start", "/api/grant/stop"):
                 src = str(data.get("source") or "all")
