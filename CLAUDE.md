@@ -46,6 +46,12 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   Desktop có 2 biểu tượng (AppleScript app, ký ad-hoc): **Tạo Page.app** → `page_factory/launch.sh` (chạy nền, log
   `data/page_factory.log`, đang chạy thì chỉ mở trình duyệt) và **Tắt Tạo Page.app** → `page_factory/stop.sh` (tắt tiến trình
   giữ cổng 8791, hỏi lại nếu đang có profile chạy). Sửa hành vi bật/tắt = sửa 2 script này, không cần tạo lại app.
+  GIAO DIỆN mở bằng CỬA SỔ CHROME RIÊNG (`--user-data-dir=data/ui_chrome --app`), KHÔNG mở trong Chrome hằng ngày
+  (2026-11-18, người dùng chốt): trước đây `open "$URL"` mở trong trình duyệt mặc định = Chrome hằng ngày → Chrome
+  hằng ngày luôn chạy → `daily_chrome_running()` luôn True → ô "Chép profile mới" (đòi thoát hẳn Chrome hằng ngày)
+  không bao giờ tick được. Cửa sổ riêng có `--user-data-dir` khác thư mục mặc định nên không bị tính là Chrome hằng
+  ngày; stop.sh đóng luôn cửa sổ này (chỉ nhắm đúng `ui_chrome`). Quy tắc cũ giữ nguyên: muốn chép profile mới mà bạn
+  ĐANG thật sự dùng Chrome hằng ngày thì vẫn phải thoát hẳn (file copy nguyên profile cần Chrome đóng).
   **Sao lưu Tạo Page.app** → `page_factory/backup.sh`: không cần tắt tool (sqlite `.backup`), lưu vào
   `~/Documents/SaoLuu_TaoPage/<ngày_giờ>/` (đổi bằng TAOPAGE_BACKUP_DIR): du_lieu_tao_page.zip (data/) +
   so_ix_mahoa.dmg (sổ ix AI_01, AES-256, mật khẩu người dùng gõ qua hộp thoại → hdiutil stdin) + hướng dẫn khôi phục.
@@ -56,7 +62,7 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   Trước khi mời, đọc trang Quyền truy cập: via đã có quyền / đã được mời (dòng "Lời mời sẽ hết hạn sau N ngày" — kể cả
   mời tay ngoài tool) → ghi nhận, KHÔNG mời lại; đủ 2 via thì job xong, đóng nick, sang nick kế tiếp (`fb.access_state`).
   Chạy TUẦN TỰ (người dùng chốt): mỗi lúc 1 profile, xong/lỗi → đóng Chrome profile đó (kể cả cửa sổ mở sẵn) rồi mới
-  sang profile tiếp; mở via xong chờ ngẫu nhiên 10–20 giây; trước mỗi thao tác chính nghỉ ngẫu nhiên 3,5–6,5 giây (thao tác phụ: chọn gợi ý, bật công tắc, chuyển trang… = 60%), gõ TỪNG ký tự với độ trễ ngẫu nhiên riêng 150–200 ms (`fb.type_human`; tất cả ở Cài đặt). Ước tính (chưa tính FB tải trang): pha 1 ≈ 1 phút 35 – 2 phút 21/Page; pha 2 ≈ 1 phút 19 – 1 phút 55/nick (2 via, chưa tính lúc bạn xác nhận mật khẩu). Lỗi/checkpoint → hàng lỗi (+ ảnh). Hàng chờ pha 2 có TICK CHỌN + nút "Bỏ khỏi hàng chờ" (ready_grant→done, GIỮ Page trong nhật ký; vd. đã mời tay — `db.skip_grant`, bỏ nhiều cùng lúc). Tab **Nhật ký Page**: popup tên/ID/delegate/via/thời gian tạo + đánh dấu đã dùng; Page chưa mời đủ 2 via có nút "Chạy pha 2" (`db.requeue_grant` → ready_grant, rồi bấm chạy ở tab Mời via). DB `data/page_factory.db`; Page tạo xong tự vào `data/pages.db`.
+  sang profile tiếp; mở via xong chờ ngẫu nhiên 10–20 giây; trước mỗi thao tác chính nghỉ ngẫu nhiên 3,5–6,5 giây (thao tác phụ: chọn gợi ý, bật công tắc, chuyển trang… = 60%), gõ TỪNG ký tự với độ trễ ngẫu nhiên riêng 150–200 ms (`fb.type_human`; tất cả ở Cài đặt). Ước tính (chưa tính FB tải trang): pha 1 ≈ 1 phút 35 – 2 phút 21/Page; pha 2 ≈ 1 phút 19 – 1 phút 55/nick (2 via, chưa tính lúc bạn xác nhận mật khẩu). Lỗi/checkpoint → hàng lỗi (+ ảnh). LỖI KHI TẠO PAGE (FB báo tạo quá nhiều / lỗi chung / checkpoint) → pha 1 TỰ DỪNG ngay (`runner._halt_create`: tắt `create_on`, giữ `create_stop` = ĐÚNG câu lỗi FB → banner đỏ ⛔ trên web + ghi nhật ký), KHÔNG chạy tiếp profile khác; bấm "Chạy pha 1" lại để xoá trạng thái và tiếp tục (người dùng chốt 2026-11-17). Hàng chờ pha 2 có TICK CHỌN + nút "Bỏ khỏi hàng chờ" (ready_grant→done, GIỮ Page trong nhật ký; vd. đã mời tay — `db.skip_grant`, bỏ nhiều cùng lúc). Tab **Nhật ký Page**: popup tên/ID/delegate/via/thời gian tạo + đánh dấu đã dùng; Page chưa mời đủ 2 via có nút "Chạy pha 2" (`db.requeue_grant` → ready_grant, rồi bấm chạy ở tab Mời via). DB `data/page_factory.db`; Page tạo xong tự vào `data/pages.db`.
   Cờ `page_created` → không bao giờ tạo trùng. FB có 2 mẫu form tạo Trang ("Tên Trang" / "Tên Trang (bắt buộc)");
   một số via (không phải tất cả) có thêm màn "Chọn loại Trang" sau khi tạo → tick **Doanh nghiệp**, chờ 5 giây, đóng popup che
   (hộp "Tạo mã PIN" Messenger…), bấm Tiếp/Tiếp tục (bị che → bấm bằng lệnh). Page bỏ dở thường không có trong menu chuyển
@@ -96,9 +102,21 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   ĐÃ CHẠY THẬT 2026-11-14: job #1 "15/11 Lagi BT (thu worker)" và #2 "16/11 Lagi BT (thu worker 2)" (TK-36, Hana 2)
   → draft_ready, rà 3 cấp không lỗi (~7 phút/job). Job #2 ĐÃ ĐĂNG bằng worker (2026-11-14, người dùng cho phép) →
   "Đã lên lịch" từ 15/11/2026 04:30. Job #1 vẫn là bản nháp.
+  LỖI → GIỮ NGUYÊN TAB (người dùng chốt 2026-11-16): job lỗi/checkpoint KHÔNG đóng tab Ads Manager đang làm (gắn
+  `window.name = autocamp-job-<id>`). Quy trình sửa: người dùng nhờ Claude sửa code → nạp lại web (stop.sh + chạy lại server,
+  tab Chrome không mất) → bấm Chạy lại → worker tìm lại tab đó, làm "về nick cá nhân/kiểm tra TK" trong TAB TẠM, rồi chạy tiếp
+  NGAY bước lỗi trên màn đang mở (không tải lại nếu đúng màn; làm không được thì tải lại trong cùng tab và làm lại 1 lần).
+  Job xong (nháp đủ/đã đăng) hoặc dừng mềm → đóng tab như cũ. Tab giữ lại tốn RAM: xoá job lỗi thì tự đóng tab đó bằng tay.
+  2 KIỂU CAMP (2026-11-16): bài viết MỚI (video + văn bản theo tên Trang; sau khi gắn video BỎ "File phương tiện liên quan"
+  đề xuất) hoặc bài viết CÓ SẴN (cột `ad_kind`; web nút "+ Bài viết có sẵn" → chọn bài mới nhất tự động / bài đã quét /
+  nhập ID tay; worker đọc ID TỪ HỘP "Chọn bài viết", KHÔNG từ feed). Ngày+giờ bắt đầu nay TUỲ Ý (bỏ cơ chế +1).
+  Chi tiết cuối docs/quy_trinh_len_camp.md.
+  ĐÃ ĐĂNG THẬT qua "Xem lại và đăng" 2026-11-17: job #9 (Hana 2) → bỏ tích QC lỗi, đăng đúng 1 QC của job (các nháp
+  lỗi/khác KHÔNG bị đăng). Đăng = thoát ra danh sách → "Xem lại và đăng" → hộp "Xem lại mục nháp": bỏ tích dòng lỗi, chốt
+  còn đúng 1 QC hợp lệ của job + Chiến dịch ≤ 1 rồi Đăng.
   Bài học: `--delegate` phải là delegate ID (pages.db), KHÔNG phải ID trang/URL Page; worker tự đóng tab nó mở (tab Ads Manager
   ngốn RAM, máy 8 GB); thư viện đã có video trùng tên → chọn lại, không tải thêm.
-- **Web lên camp + hàng đợi + bot Telegram** (2026-11-14) — `camp_web/server.py` (http://127.0.0.1:8000, nhấp đúp `LenCamp.command`):
+- **Web lên camp + hàng đợi + bot Telegram** (2026-11-14) — `camp_web/server.py` (http://127.0.0.1:8000, biểu tượng Desktop **Lên camp.app** → `camp_web/launch.sh` chạy nền, log `data/camp_web.log`; **Tắt Lên camp.app** → `camp_web/stop.sh`, hỏi lại nếu đang có job; hoặc `LenCamp.command`):
   1 tiến trình chạy cả web, hàng đợi `autocamp/camp_runner.py` (RUNNER: lấy job 'pending', chạy LẦN LƯỢT từng job bằng
   CampWorker; Bật/Dừng — Dừng = dừng MỀM trước bước kế tiếp, job về 'pending'; khởi động lại: 'running' → 'pending')
   và bot `autocamp/camp_bot.py` (bot RIÊNG, KHÔNG dùng chung bot AI_01; gọi Bot API bằng urllib long polling).
@@ -108,6 +126,11 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   bằng `/start <mã 6 số>` (mã 1 lần) → chỉ chat đó điều khiển (setting `bot_chat_id`). Bot: báo bắt đầu/nháp xong/đã đăng/
   lỗi (kèm ảnh)/checkpoint; lệnh /menu /jobs /job N /run N /publish N (LUÔN hỏi lại [✅ Đăng][Huỷ]) /on /off /nicks.
   Đã thử: API web, chặn dữ liệu sai/Origin lạ, lệnh bot + ghép chat (giả lập, chưa có token thật). CHƯA chạy hàng đợi với job thật.
+- **Quét nick** `autocamp/scan.py` (2026-11-16, CHỈ ĐỌC): nút 🔍 Quét cạnh ô Nick trên web (hoặc `$PY -m autocamp.scan TK-36`)
+  → mở 1 tab, đọc Page nick quản lý + delegate ID (`fb.list_my_pages`, thiếu thì `read_delegate_id`), danh sách TK QC ở ô chọn
+  tài khoản (trang Đối tượng), rồi nhóm "Đối tượng đã lưu" của từng TK (bấm mũi tên đầu dòng nhóm) → lưu setting `scan:<slug>`
+  trong camp.db. Web: chọn nick đã quét → TK QC/đối tượng thành danh sách chọn, ô Trang gõ tìm theo tên → tự lấy delegate ID.
+  KHÔNG lấy access token để gọi Graph API (bị chặn, và không nên) — chỉ đọc giao diện. Chưa mở các BM trong ô chọn tài khoản.
 - Chưa có: chạy song song nhiều nick (Supervisor) — hiện mỗi lúc 1 job. V2 chưa có venv; tạm dùng `/Users/mac/Documents/AutoCampSet/.venv/bin/python` (có Playwright 1.60).
 
 ## Quyết định đã chốt (không bàn lại trừ khi người dùng yêu cầu)
@@ -123,10 +146,13 @@ cấp quyền Page cho nick; nhập Page + delegate ID vào tool Quản lý Page
 
 ## Quy tắc an toàn khi thao tác Ads Manager
 - **Mặc định chỉ tạo bản nháp.** Chỉ bấm **Đăng** khi người dùng cho phép rõ ràng trong lần yêu cầu đó (đăng = tiêu tiền).
-- Không dùng "Xem lại và đăng (N)" ở trang danh sách (đăng mọi bản nháp của tài khoản).
+- Đăng bằng **"Xem lại và đăng (1)"** trên DANH SÁCH đã LỌC đúng 1 QC (URL `manage/ads?...&selected_ad_ids=...`),
+  KHÔNG bấm "Đăng" ở màn chỉnh sửa (người dùng chốt 2026-11-17). Worker chốt nút phải là **(1)**, hộp "Xem lại mục
+  nháp" đúng 1 QC + cột Lỗi trống mới Đăng; nút không phải (1) hoặc có lỗi → DỪNG. Không dùng "Xem lại và đăng (N)"
+  ở danh sách CHƯA lọc (sẽ đăng mọi bản nháp).
 - Không tự nhập mật khẩu / vượt checkpoint / reauth — dừng và nhờ người dùng.
 - Không nhấn Escape trong màn chỉnh sửa; không bấm "Áp dụng ngay"/đề xuất; không xoá camp/đối tượng của người dùng khi chưa được phép.
-- Tài khoản thử nghiệm: Hana 2 `1049373589722426` (có camp thật "23/9 Đình Đạt Huế", "22/9 HT2" — không sửa camp thật).
+- Tài khoản thử nghiệm (nick TK-36): Hana 1 `1295213575052102` (đối tượng "Đà Lạt") và Hana 2 `1049373589722426` ("Thanh Hoá - Nam Nữ", "Thanh Hoá - Nữ", "lagi BT") (có camp thật "23/9 Đình Đạt Huế", "22/9 HT2" — không sửa camp thật).
 
 ## Cách người dùng ra lệnh (ví dụ)
 - "Lên camp: tài khoản 1049373589722426, tỉnh lagi BT, Page delegate 1320151624514817, video1.mp4, 280.000đ/ngày, bắt đầu 4:30 ngày mai — chỉ tạo nháp" / "… — đăng luôn".
