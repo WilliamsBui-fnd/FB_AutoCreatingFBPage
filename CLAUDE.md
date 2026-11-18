@@ -33,11 +33,17 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   được chép sang `/Users/mac/Documents/AutoCampSet/chrome_profiles/<slug>/Default` (bỏ cache), sổ `profiles.json` ghi
   slug → tên hiển thị, profile gốc, **cổng CDP cố định** (từ 9301). Worker/session khác: `ensure_running("TK 36")` → URL CDP
   → `connect_over_cdp` (tự mở Chrome nếu chưa chạy; nhận tên hiển thị, slug hoặc "Profile 11").
-  Lệnh: `python -m autocamp.profiles list | import --all | import "<tên>" | open <tên> | close <tên>`.
+  Lệnh: `python -m autocamp.profiles list | import --all | import "<tên>" | open <tên> | close <tên> | delete <tên>`.
   `import` đòi thoát hẳn Chrome hằng ngày. Bản chép tách khỏi bản gốc (đăng nhập lại ở bên này không ảnh hưởng bên kia).
+  XOÁ profile (`profiles.delete` / nút ✕ đỏ trên mỗi dòng Chrome ở tab Chọn profile / `POST /api/profile/delete`, 2026-11-18):
+  bỏ khỏi sổ + xoá thư mục bản chép trong ROOT, KHÔNG đụng Chrome hằng ngày; đang mở cửa sổ Chrome hoặc đang chạy job →
+  từ chối; hồ sơ ixBrowser KHÔNG xoá ở đây (xoá trong app ix). Job cũ vẫn ở Nhật ký nhưng không mở lại được profile.
   Đồng bộ: `python -m autocamp.profiles sync ["<tên>"]` / nút **🔄 Đồng bộ từ Chrome chính** trong tool Tạo Page — chép file
   `Cookies` bản chính → bản chép (sqlite backup chỉ đọc, KHÔNG cần thoát Chrome hằng ngày; giữ 3 bản `Cookies.bak-*`), kiểm tra
-  c_user+xs; tự Thử lại job lỗi "đăng xuất/checkpoint"; chép profile mới (cần thoát Chrome hằng ngày). FB làm mới cookie `xs`
+  c_user+xs; tự Thử lại job lỗi "đăng xuất/checkpoint". CHÉP PROFILE MỚI theo LỰA CHỌN (2026-11-18): hộp Đồng bộ liệt kê
+  từng profile mới trong Chrome hằng ngày, TICK cái nào chép cái đó (nút Chọn tất cả/Bỏ chọn), không bắt buộc chép hết;
+  `import_new(only=set(khoá nguồn))` / API `import_sources` (vẫn nhận `import_new=True` = chép tất cả). Vẫn cần thoát hẳn
+  Chrome hằng ngày để chép (file copy nguyên profile). FB làm mới cookie `xs`
   thường xuyên → "bản chính mới hơn" không có nghĩa bản chép văng (chỉ tick sẵn khi tool đang báo nick văng).
   BẪY: đăng nhập FB không "ghi nhớ" → `c_user`/`xs` là cookie PHIÊN (is_persistent=0) → Chrome bản chép xoá ngay khi khởi
   động → chép xong vẫn đăng xuất (vd. 31/8 Via Cổ, 2026-11-11). `sync_cookies` tự đổi cookie phiên *.facebook.com sang lưu

@@ -434,7 +434,7 @@ function renderProfiles(){
     && (!q || p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)));
   $("#pCount").textContent = `${rows.length}/${PROFILES.length}`;
   $("#pList").innerHTML = rows.map(p => `<label class="prow"><input type="checkbox" data-slug="${esc(p.slug)}" ${selected.includes(p.slug)?"checked":""}>
-      ${srcTag(p)}<span class="nm">${esc(p.name)}</span>${lastLabel(p)}</label>`).join("") || `<div class="empty">Không có profile</div>`;
+      ${srcTag(p)}<span class="nm">${esc(p.name)}</span>${lastLabel(p)}${p.source==="chrome"?`<button class="b sm danger" title="Xoá hẳn bản chép profile này" onclick="event.preventDefault(); event.stopPropagation(); deleteProfile('${esc(p.slug)}')">✕</button>`:""}</label>`).join("") || `<div class="empty">Không có profile</div>`;
   $("#pList").querySelectorAll("input").forEach(cb => cb.onchange = () => {
     const s = cb.dataset.slug;
     if(cb.checked && !selected.includes(s)) selected.push(s);
@@ -646,10 +646,15 @@ async function openSync(){
               r.newer.map(x=>row(x, x.suggest)).join("") || `<div class="empty">Không có</div>`);
   if(r.both_out.length) html += sec(`⛔ Cả hai bản đều đăng xuất (${r.both_out.length})`, "đăng nhập ở Chrome hằng ngày rồi mở lại hộp này — hoặc đăng nhập thẳng trên bản chép", r.both_out.map(x=>info(x,true)).join(""));
   if(r.no_source.length) html += sec(`📦 Bản chính không còn trong Chrome hằng ngày (${r.no_source.length})`, "đăng nhập thẳng trên bản chép", r.no_source.map(x=>info(x,true)).join(""));
-  html += `<div style="margin-top:12px">${r.new.length
-      ? `<label><input type="checkbox" id="syncImport" ${r.daily_running?"disabled":"checked"}> Chép ${r.new.length} profile mới: ${r.new.map(n=>esc(n.name)).join(", ")}</label>
-         ${r.daily_running?`<div class="small err">Chrome hằng ngày đang chạy — thoát hẳn (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:""}`
-      : `<span class="small muted">Không có profile mới trong Chrome hằng ngày.</span>`}</div>
+  html += `<div style="margin:12px 0 4px"><b>📥 Profile mới trong Chrome hằng ngày (${r.new.length})</b> <span class="small muted">tick từng cái muốn chép sang bản chép của tool (không bắt buộc chép hết)</span></div>`;
+  html += r.new.length
+      ? `<div class="plist" style="max-height:200px">${r.new.map(n=>`<label class="prow" style="cursor:pointer"><input type="checkbox" class="syncNew" value="${esc(n.source)}" ${r.daily_running?"disabled":""}>
+            <span class="nm"><b>${esc(n.name)}</b> <span class="small muted">· ${esc(n.source)}</span></span></label>`).join("")}</div>
+         <div style="margin-top:4px"><button type="button" class="b sm" onclick="document.querySelectorAll('.syncNew:not(:disabled)').forEach(c=>c.checked=true)">Chọn tất cả</button>
+           <button type="button" class="b sm" onclick="document.querySelectorAll('.syncNew').forEach(c=>c.checked=false)">Bỏ chọn</button></div>
+         ${r.daily_running?`<div class="small err" style="margin-top:4px">Chrome hằng ngày đang chạy — thoát hẳn (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:""}`
+      : `<div class="small muted">Không có profile mới trong Chrome hằng ngày.</div>`;
+  html += `<div></div>
     <div style="margin-top:8px"><label><input type="checkbox" id="syncRetry" checked> Đồng bộ xong thì tự <b>Thử lại</b> các job lỗi "đã đăng xuất / checkpoint" của profile đó</label></div>
     <div class="small muted" style="margin-top:6px">Nick bật 2FA có thể bị Facebook huỷ phiên khi chép cookie sang trình duyệt khác → bấm "Mở bản chép" và đăng nhập thẳng.
       Nick bị checkpoint → xử lý ở Chrome chính trước. Mỗi profile: đóng Chrome bản chép → chép cookie từ bản chính (giữ 3 bản cookie cũ dự phòng) → kiểm tra đã đăng nhập.
@@ -661,9 +666,9 @@ async function openSync(){
 }
 async function runSync(){
   const slugs = [...document.querySelectorAll(".syncCb:checked")].map(c=>c.value);
-  const imp = $("#syncImport") && $("#syncImport").checked && !$("#syncImport").disabled;
-  if(!slugs.length && !imp) return toast("Chưa chọn mục nào");
-  try { await api("/api/sync/run", {slugs, import_new: imp, retry: $("#syncRetry").checked}); } catch(e){ return toast(e.message); }
+  const imp = [...document.querySelectorAll(".syncNew:checked")].map(c=>c.value);
+  if(!slugs.length && !imp.length) return toast("Chưa chọn mục nào");
+  try { await api("/api/sync/run", {slugs, import_sources: imp, retry: $("#syncRetry").checked}); } catch(e){ return toast(e.message); }
   $("#syncGo").disabled = true; $("#syncGo").textContent = "Đang đồng bộ…";
   const poll = async () => {
     const p = await api("/api/sync/progress");
@@ -674,6 +679,12 @@ async function runSync(){
   poll();
 }
 async function openCopy(slug){ try { await api("/api/profile/open", {slug}); toast("Đã mở bản chép — đăng nhập Facebook trong cửa sổ Chrome vừa mở, xong thì đóng cửa sổ đó"); } catch(e){ toast(e.message); } }
+async function deleteProfile(slug){
+  const p = PROFILES.find(x=>x.slug===slug); const name = p ? p.name : slug;
+  if(!confirm(`Xoá hẳn bản chép profile "${name}"?\n\n• Thư mục Chrome của BẢN CHÉP này bị xoá khỏi đĩa.\n• KHÔNG ảnh hưởng Chrome hằng ngày của bạn.\n• Các job cũ của profile vẫn nằm trong Nhật ký nhưng sẽ không mở lại được profile này.\n\nMuốn dùng lại thì "Đồng bộ → Chép profile mới".`)) return;
+  try { await api("/api/profile/delete", {slug}); selected = selected.filter(x=>x!==slug); toast("Đã xoá profile"); await loadProfiles(); }
+  catch(e){ toast(e.message); }
+}
 $("#btnSync").onclick = openSync;
 
 // ---------- hàng chờ

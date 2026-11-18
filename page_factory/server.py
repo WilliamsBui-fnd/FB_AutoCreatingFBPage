@@ -178,7 +178,7 @@ def sync_report() -> dict:
     return rep
 
 
-def _sync_worker(slugs: list, do_import: bool, retry: bool):
+def _sync_worker(slugs: list, import_sources: list, retry: bool):
     log = lambda m: SYNC["log"].append(time.strftime("%H:%M:%S ") + m)  # noqa: E731
     ok = 0
     try:
@@ -200,13 +200,13 @@ def _sync_worker(slugs: list, do_import: bool, retry: bool):
                     db.retry(j["id"])
                     db.log(j["id"], "Đã đồng bộ cookie từ Chrome chính → đưa lại vào hàng chờ")
                     log(f"   ↩ Thử lại job \"{j['page_name']}\"")
-        if do_import:
+        if import_sources:
             try:
-                new = profiles.import_new()
+                new = profiles.import_new(only=set(import_sources))
                 for n in new:
                     log(f"✅ Chép profile mới: {n['name']} → {n['slug']} (cổng {n['port']})")
                 if not new:
-                    log("Không có profile mới để chép")
+                    log("Không có profile mới để chép (những cái đã chọn có thể đã có bản chép)")
             except Exception as e:
                 log(f"❌ Chép profile mới: {e}")
         log(f"XONG — đồng bộ {ok}/{len(slugs)} profile")
@@ -340,12 +340,27 @@ class Handler(BaseHTTPRequestHandler):
                 if SYNC["running"]:
                     return self._error(409, "Đang đồng bộ, chờ lượt trước xong.")
                 slugs = [str(x) for x in (data.get("slugs") or [])]
-                if not slugs and not data.get("import_new"):
-                    return self._error(400, "Chưa chọn profile nào.")
+                # import_sources = danh sách khoá nguồn profile mới được tick (chép chọn lọc).
+                # Vẫn nhận import_new=True (cũ) = chép tất cả profile mới.
+                imp = [str(x) for x in (data.get("import_sources") or [])]
+                if not imp and data.get("import_new"):
+                    imp = sorted(r["source"] for r in sync_report().get("new", []))
+                if not slugs and not imp:
+                    return self._error(400, "Chưa chọn mục nào.")
                 SYNC.update(running=True, log=[], done=None)
                 threading.Thread(target=_sync_worker, daemon=True,
-                                 args=(slugs, bool(data.get("import_new")), bool(data.get("retry", True)))).start()
+                                 args=(slugs, imp, bool(data.get("retry", True)))).start()
                 return self._json({"ok": True})
+            if path == "/api/profile/delete":
+                slug = str(data.get("slug") or "")
+                if ix.is_ix(slug):
+                    return self._error(400, "Hồ sơ ixBrowser — xoá trong ứng dụng ixBrowser, không xoá ở đây.")
+                if any(j["slug"] == slug for j in list(RUNNER.active.values())):
+                    return self._error(409, "Profile đang chạy job trong tool — dừng job rồi xoá.")
+                try:
+                    return self._json(profiles.delete(slug))
+                except profiles.ProfileError as e:
+                    return self._error(409, str(e))
             if path == "/api/settings":
                 return self._json(db.save_settings(data))
             if path == "/api/passwords":

@@ -351,17 +351,38 @@ def sync_cookies(query: str, keep_backups: int = 3) -> dict:
     return {"slug": slug, "since": after["since"], "made_persistent": made}
 
 
-def import_new() -> list:
-    """Chép các profile mới có trong Chrome hằng ngày mà chưa có bản chép. Đòi thoát hẳn Chrome hằng ngày."""
+def import_new(only=None) -> list:
+    """Chép profile mới trong Chrome hằng ngày mà chưa có bản chép. Đòi thoát hẳn Chrome hằng ngày.
+    only=None → chép TẤT CẢ profile mới; only=set(khoá nguồn, vd {'Profile 11'}) → chỉ chép những cái được chọn."""
     if daily_chrome_running():
         raise ProfileError("Chrome hằng ngày đang chạy — thoát hẳn (Cmd+Q) rồi bấm lại để chép profile mới.")
     reg = load()
     done = []
     for k, v in source_profiles().items():
+        if only is not None and k not in only:
+            continue
         if not any(r.get("source") == k for r in reg.values()):
             slug = import_profile(k, reg, v.get("name", k))
             done.append({"slug": slug, "name": v.get("name", k).split("|")[0].strip(), "port": reg[slug]["port"]})
     return done
+
+
+def delete(query: str) -> dict:
+    """Xoá hẳn 1 bản chép profile: bỏ khỏi sổ + xoá thư mục Chrome của bản chép trên đĩa.
+    KHÔNG đụng Chrome hằng ngày (chỉ xoá trong ROOT). Đang mở cửa sổ Chrome → từ chối. Trả về {slug, name}."""
+    reg = load()
+    slug = resolve(query, reg)
+    if chrome_pids(slug):
+        raise ProfileError(f"'{slug}' đang mở cửa sổ Chrome — đóng cửa sổ đó rồi xoá.")
+    name = reg.get(slug, {}).get("name", slug).split("|")[0].strip()
+    d = ROOT / slug
+    if d.resolve().parent != ROOT.resolve():   # chặn slug lạ trỏ ra ngoài ROOT
+        raise ProfileError("Đường dẫn profile không hợp lệ — không xoá.")
+    shutil.rmtree(d, ignore_errors=True)
+    if slug in reg:
+        reg.pop(slug)
+        save(reg)
+    return {"slug": slug, "name": name}
 
 
 # ---------------------------------------------------------------- CLI
@@ -408,6 +429,14 @@ def _cmd_close(a):
         sys.exit(str(e))
 
 
+def _cmd_delete(a):
+    try:
+        r = delete(a.name)
+        print(f"Đã xoá bản chép profile: {r['name']} ({r['slug']})")
+    except ProfileError as e:
+        sys.exit(str(e))
+
+
 def _cmd_sync(a):
     """sync "<tên>" → chép cookie 1 profile; sync (không tên) → chỉ in báo cáo."""
     if a.name:
@@ -429,6 +458,7 @@ def main():
     p.set_defaults(f=_cmd_import)
     p = sub.add_parser("open"); p.add_argument("name"); p.add_argument("--url", default=None); p.set_defaults(f=_cmd_open)
     p = sub.add_parser("close"); p.add_argument("name"); p.set_defaults(f=_cmd_close)
+    p = sub.add_parser("delete"); p.add_argument("name"); p.set_defaults(f=_cmd_delete)
     p = sub.add_parser("sync"); p.add_argument("name", nargs="?"); p.set_defaults(f=_cmd_sync)
     a = ap.parse_args()
     if a.cmd == "import" and not (a.all or a.name):
