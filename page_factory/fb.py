@@ -702,14 +702,20 @@ async def grant_admin(page, via_id: str, via_name: str, log) -> str:
     box = dlg.locator("input").first
     await pause(page, 0.6)
     await box.click()
-    await type_human(page, box, via_name)
     target = None
-    for _ in range(12):
-        await page.wait_for_timeout(800)
-        opts = page.locator('[role="option"]')
-        for i in range(await opts.count()):
-            if via_id in await opts.nth(i).evaluate("e => e.outerHTML"):
-                target = opts.nth(i)
+    # Tìm bằng ID trước (không nhầm trùng tên); không ra thì thử lại bằng tên.
+    for q in dict.fromkeys([via_id, via_name]):
+        if q != via_id:
+            await box.fill("")
+        await type_human(page, box, q)
+        for _ in range(12):
+            await page.wait_for_timeout(800)
+            opts = page.locator('[role="option"]')
+            for i in range(await opts.count()):
+                if via_id in await opts.nth(i).evaluate("e => e.outerHTML"):
+                    target = opts.nth(i)
+                    break
+            if target:
                 break
         if target:
             break
