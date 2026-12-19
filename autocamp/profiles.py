@@ -54,13 +54,16 @@ def _find_chrome() -> str:
 
 
 CHROME = _find_chrome()
+# Bản chép: ưu tiên <tool>/data/chrome_profiles nếu đã có (đường dẫn tương đối), không thì chỗ cũ theo hệ điều hành
+_DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "data" / "chrome_profiles"
 if osutil.IS_WIN:
     SRC = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Google" / "Chrome" / "User Data"
-    _DEFAULT_ROOT = Path.home() / "Documents" / "AutoCampSet" / "chrome_profiles"
+    _LEGACY_ROOT = Path.home() / "Documents" / "AutoCampSet" / "chrome_profiles"
 else:
     SRC = Path.home() / "Library/Application Support/Google/Chrome"
-    _DEFAULT_ROOT = Path("/Users/mac/Documents/AutoCampSet/chrome_profiles")
-ROOT = Path(os.environ.get("AUTOCAMPSET_PROFILES", str(_DEFAULT_ROOT)))
+    _LEGACY_ROOT = Path("/Users/mac/Documents/AutoCampSet/chrome_profiles")
+ROOT = Path(os.environ.get("AUTOCAMPSET_PROFILES",
+            str(_DEFAULT_ROOT) if _DEFAULT_ROOT.exists() else str(_LEGACY_ROOT)))
 REGISTRY = ROOT / "profiles.json"
 PORT_BASE = 9301
 ADS_URL = "https://adsmanager.facebook.com/adsmanager/manage/campaigns"
@@ -477,14 +480,17 @@ def import_needs_quit() -> bool:
     return not osutil.IS_WIN and daily_chrome_running()
 
 
-def import_new() -> list:
+def import_new(only=None) -> list:
     """Chép các profile mới có trong Chrome hằng ngày mà chưa có bản chép.
+    only=None → chép TẤT CẢ profile mới; only=set(khoá nguồn, vd {'Profile 11'}) → chỉ chép những cái được chọn.
     Trả về [{slug, name, port}] + [{name, source, locked: True}] cho profile đang mở (Windows) bị bỏ qua."""
     if import_needs_quit():
         raise ProfileError(f"Chrome hằng ngày đang chạy — {osutil.QUIT_CHROME_HINT} rồi bấm lại để chép profile mới.")
     reg = load()
     done = []
     for k, v in source_profiles().items():
+        if only is not None and k not in only:
+            continue
         if not any(r.get("source") == k for r in reg.values()):
             name = v.get("name", k).split("|")[0].strip()
             if source_locked(k):
@@ -493,6 +499,24 @@ def import_new() -> list:
             slug = import_profile(k, reg, v.get("name", k))
             done.append({"slug": slug, "name": name, "port": reg[slug]["port"]})
     return done
+
+
+def delete(query: str) -> dict:
+    """Xoá hẳn 1 bản chép profile: bỏ khỏi sổ + xoá thư mục Chrome của bản chép trên đĩa.
+    KHÔNG đụng Chrome hằng ngày (chỉ xoá trong ROOT). Đang mở cửa sổ Chrome → từ chối. Trả về {slug, name}."""
+    reg = load()
+    slug = resolve(query, reg)
+    if chrome_pids(slug):
+        raise ProfileError(f"'{slug}' đang mở cửa sổ Chrome — đóng cửa sổ đó rồi xoá.")
+    name = reg.get(slug, {}).get("name", slug).split("|")[0].strip()
+    d = ROOT / slug
+    if d.resolve().parent != ROOT.resolve():   # chặn slug lạ trỏ ra ngoài ROOT
+        raise ProfileError("Đường dẫn profile không hợp lệ — không xoá.")
+    shutil.rmtree(d, ignore_errors=True)
+    if slug in reg:
+        reg.pop(slug)
+        save(reg)
+    return {"slug": slug, "name": name}
 
 
 # ---------------------------------------------------------------- CLI
@@ -543,6 +567,14 @@ def _cmd_close(a):
         sys.exit(str(e))
 
 
+def _cmd_delete(a):
+    try:
+        r = delete(a.name)
+        print(f"Đã xoá bản chép profile: {r['name']} ({r['slug']})")
+    except ProfileError as e:
+        sys.exit(str(e))
+
+
 def _cmd_sync(a):
     """sync "<tên>" → chép cookie 1 profile (macOS); sync (không tên) → chỉ in báo cáo."""
     if a.name:
@@ -571,6 +603,7 @@ def main():
     p.set_defaults(f=_cmd_import)
     p = sub.add_parser("open"); p.add_argument("name"); p.add_argument("--url", default=None); p.set_defaults(f=_cmd_open)
     p = sub.add_parser("close"); p.add_argument("name"); p.set_defaults(f=_cmd_close)
+    p = sub.add_parser("delete"); p.add_argument("name"); p.set_defaults(f=_cmd_delete)
     p = sub.add_parser("sync"); p.add_argument("name", nargs="?"); p.set_defaults(f=_cmd_sync)
     a = ap.parse_args()
     if a.cmd == "import" and not (a.all or a.name):

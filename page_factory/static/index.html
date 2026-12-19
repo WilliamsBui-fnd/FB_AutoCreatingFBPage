@@ -56,6 +56,7 @@
   .pill { padding:4px 11px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; border:1px solid transparent; }
   .pill.on { background:var(--ok-soft); color:var(--ok); } .pill.off { background:var(--bg-2); color:var(--muted); border-color:var(--line); }
   .pill.hold { background:var(--warn-soft); color:var(--warn); }
+  .pill.stop { background:var(--red-soft); color:var(--red); font-weight:800; max-width:560px; overflow:hidden; text-overflow:ellipsis; }
 
   button.b, a.b { font:inherit; font-weight:600; border:1px solid var(--line-2); background:var(--card); color:var(--text);
     padding:7px 13px; border-radius:9px; cursor:pointer; text-decoration:none; white-space:nowrap; display:inline-block;
@@ -433,7 +434,7 @@ function renderProfiles(){
     && (!q || p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)));
   $("#pCount").textContent = `${rows.length}/${PROFILES.length}`;
   $("#pList").innerHTML = rows.map(p => `<label class="prow"><input type="checkbox" data-slug="${esc(p.slug)}" ${selected.includes(p.slug)?"checked":""}>
-      ${srcTag(p)}<span class="nm">${esc(p.name)}</span>${lastLabel(p)}</label>`).join("") || `<div class="empty">Không có profile</div>`;
+      ${srcTag(p)}<span class="nm">${esc(p.name)}</span>${lastLabel(p)}${p.source==="chrome"?`<button class="b sm danger" title="Xoá hẳn bản chép profile này" onclick="event.preventDefault(); event.stopPropagation(); deleteProfile('${esc(p.slug)}')">✕</button>`:""}</label>`).join("") || `<div class="empty">Không có profile</div>`;
   $("#pList").querySelectorAll("input").forEach(cb => cb.onchange = () => {
     const s = cb.dataset.slug;
     if(cb.checked && !selected.includes(s)) selected.push(s);
@@ -650,12 +651,15 @@ async function openSync(){
   if(r.no_source.length) html += sec(`📦 Bản chính không còn trong Chrome hằng ngày (${r.no_source.length})`, "đăng nhập thẳng trên bản chép", r.no_source.map(x=>info(x,true)).join(""));
   if(r.locked.length) html += sec(`🔒 Đang mở trong Chrome hằng ngày (${r.locked.length})`, "Windows khoá file cookie của profile đang mở → đóng mọi cửa sổ Chrome của profile đó (không cần thoát cả Chrome) rồi bấm Dò lại",
               r.locked.map(x=>`<div class="prow"><span class="nm">${esc(x.name)} <span class="small muted">· ${x.copy?`bản chép đăng nhập từ ${esc(x.copy)}`:"bản chép đã đăng xuất"}</span>${x.failed_jobs.length?` <span class="small err">· job lỗi: ${x.failed_jobs.map(esc).join(", ")}</span>`:""}</span></div>`).join(""));
-  const newOk = r.new.filter(n=>!n.locked), newLocked = r.new.filter(n=>n.locked);
-  html += `<div style="margin-top:12px">${r.new.length
-      ? (newOk.length ? `<label><input type="checkbox" id="syncImport" ${r.import_needs_quit?"disabled":"checked"}> Chép ${newOk.length} profile mới: ${newOk.map(n=>esc(n.name)).join(", ")}</label>` : "")
-        + (newLocked.length ? `<div class="small muted">🔒 Chưa chép được ${newLocked.length} profile đang mở trong Chrome hằng ngày: ${newLocked.map(n=>esc(n.name)).join(", ")} — đóng cửa sổ của profile đó rồi Dò lại.</div>` : "")
-        + (r.import_needs_quit?`<div class="small err">Chrome hằng ngày đang chạy — thoát hẳn Chrome (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:"")
-      : `<span class="small muted">Không có profile mới trong Chrome hằng ngày.</span>`}</div>
+  html += `<div style="margin:12px 0 4px"><b>📥 Profile mới trong Chrome hằng ngày (${r.new.length})</b> <span class="small muted">tick từng cái muốn chép sang bản chép của tool (không bắt buộc chép hết)</span></div>`;
+  html += r.new.length
+      ? `<div class="plist" style="max-height:200px">${r.new.map(n=>`<label class="prow" style="cursor:pointer"><input type="checkbox" class="syncNew" value="${esc(n.source)}" ${(r.import_needs_quit||n.locked)?"disabled":""}>
+            <span class="nm"><b>${esc(n.name)}</b> <span class="small muted">· ${esc(n.source)}</span>${n.locked?` <span class="small muted">· 🔒 đang mở trong Chrome hằng ngày — đóng cửa sổ profile đó rồi Dò lại</span>`:""}</span></label>`).join("")}</div>
+         <div style="margin-top:4px"><button type="button" class="b sm" onclick="document.querySelectorAll('.syncNew:not(:disabled)').forEach(c=>c.checked=true)">Chọn tất cả</button>
+           <button type="button" class="b sm" onclick="document.querySelectorAll('.syncNew').forEach(c=>c.checked=false)">Bỏ chọn</button></div>
+         ${r.import_needs_quit?`<div class="small err" style="margin-top:4px">Chrome hằng ngày đang chạy — thoát hẳn (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:""}`
+      : `<div class="small muted">Không có profile mới trong Chrome hằng ngày.</div>`;
+  html += `<div></div>
     <div style="margin-top:8px"><label><input type="checkbox" id="syncRetry" checked> Đồng bộ xong thì tự <b>Thử lại</b> các job lỗi "đã đăng xuất / checkpoint" của profile đó</label></div>
     <div class="small muted" style="margin-top:6px">Nick bật 2FA có thể bị Facebook huỷ phiên khi chép cookie sang trình duyệt khác → bấm "Mở bản chép" và đăng nhập thẳng.
       Nick bị checkpoint → xử lý ở Chrome chính trước. Mỗi profile: đóng Chrome bản chép → chép cookie từ bản chính (giữ 3 bản cookie cũ dự phòng) → kiểm tra đã đăng nhập.
@@ -667,9 +671,9 @@ async function openSync(){
 }
 async function runSync(){
   const slugs = [...document.querySelectorAll(".syncCb:checked")].map(c=>c.value);
-  const imp = $("#syncImport") && $("#syncImport").checked && !$("#syncImport").disabled;
-  if(!slugs.length && !imp) return toast("Chưa chọn mục nào");
-  try { await api("/api/sync/run", {slugs, import_new: imp, retry: $("#syncRetry").checked}); } catch(e){ return toast(e.message); }
+  const imp = [...document.querySelectorAll(".syncNew:checked")].map(c=>c.value);
+  if(!slugs.length && !imp.length) return toast("Chưa chọn mục nào");
+  try { await api("/api/sync/run", {slugs, import_sources: imp, retry: $("#syncRetry").checked}); } catch(e){ return toast(e.message); }
   $("#syncGo").disabled = true; $("#syncGo").textContent = "Đang đồng bộ…";
   const poll = async () => {
     const p = await api("/api/sync/progress");
@@ -797,6 +801,12 @@ async function runSyncWinImport(){
     if(p.running) return setTimeout(poll, 1000);
     toast("Chép xong — đăng nhập Facebook cho các profile mới"); loadProfiles(); openSync(); };
   poll();
+}
+async function deleteProfile(slug){
+  const p = PROFILES.find(x=>x.slug===slug); const name = p ? p.name : slug;
+  if(!confirm(`Xoá hẳn bản chép profile "${name}"?\n\n• Thư mục Chrome của BẢN CHÉP này bị xoá khỏi đĩa.\n• KHÔNG ảnh hưởng Chrome hằng ngày của bạn.\n• Các job cũ của profile vẫn nằm trong Nhật ký nhưng sẽ không mở lại được profile này.\n\nMuốn dùng lại thì "Đồng bộ → Chép profile mới".`)) return;
+  try { await api("/api/profile/delete", {slug}); selected = selected.filter(x=>x!==slug); toast("Đã xoá profile"); await loadProfiles(); }
+  catch(e){ toast(e.message); }
 }
 $("#btnSync").onclick = openSync;
 
@@ -995,8 +1005,14 @@ async function refresh(){
   $("#pill1").className = "pill " + (r.create_on ? "on" : "off");
   $("#pill2").textContent = r.grant_on ? `Pha 2: ${(r.grant_sources||[]).map(x=>SRC[x]).join(" + ")} · ${r.phase2.length} nick` : (r.phase2.length ? `Pha 2: dừng dần · ${r.phase2.length}` : "Pha 2: dừng");
   $("#pill2").className = "pill " + (r.grant_on ? "on" : "off");
-  const hold = (r.create_on || r.grant_on) && r.hold_reason;
-  $("#pillHold").style.display = hold ? "" : "none"; $("#pillHold").textContent = hold ? "⏳ " + r.hold_reason : "";
+  if(r.create_stop){
+    $("#pillHold").style.display = ""; $("#pillHold").className = "pill stop";
+    $("#pillHold").textContent = "⛔ Đã dừng pha 1: " + r.create_stop;
+  } else {
+    const hold = (r.create_on || r.grant_on) && r.hold_reason;
+    $("#pillHold").style.display = hold ? "" : "none"; $("#pillHold").className = "pill hold";
+    $("#pillHold").textContent = hold ? "⏳ " + r.hold_reason : "";
+  }
   $("#btnC1").textContent = r.create_on ? "⏸ Dừng pha 1" : "▶ Chạy pha 1 (tạo Page)";
   $("#btnC1").className = "b " + (r.create_on ? "" : "primary");
   const main = STATE.jobs.filter(j => j.lane==="main");

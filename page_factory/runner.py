@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
+import shutil
 import sys
 import threading
 import time
@@ -27,6 +29,7 @@ SHOTS = ROOT / "data" / "page_factory_shots"
 # Kho mật khẩu hệ điều hành (macOS: Keychain; Windows: Credential Manager) — service này, account = slug profile
 KEYCHAIN_SERVICE = "autocampset-fb"
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp")
+MIN_FREE_DISK_BYTES = 2 * 1024**3
 
 
 def free_ram_pct() -> int | None:
@@ -54,6 +57,7 @@ class Runner:
         self.browsers = {}
         self.launched = set()         # slug do tool tự mở Chrome
         self.last_error = None
+        self.create_stop = None       # câu lỗi khiến pha 1 TỰ DỪNG (giữ tới khi bấm Chạy pha 1 lại)
         self.hold_reason = None       # vì sao đang không mở thêm Chrome
         self.exclude = {}             # job_id -> ID các Page cùng tên có từ trước khi tạo
         self.cooldown = {}            # slug -> thời điểm được thử mở lại (ix đang đủ profile chạy)
@@ -95,6 +99,14 @@ class Runner:
         if len(self.active) >= st["max_windows"]:
             self.hold_reason = f"Đã mở đủ {st['max_windows']} Chrome — chờ bớt"
             return False
+        free_disk = shutil.disk_usage(ROOT).free
+        if free_disk < MIN_FREE_DISK_BYTES:
+            free_gb = free_disk / 1024**3
+            reason = f"Dừng tự chạy: ổ đĩa còn {free_gb:.2f} GB (cần ≥ 2 GB). Dọn dung lượng rồi bật lại."
+            self.create_on = False
+            self.grant_sources.clear()
+            self.create_stop = self.hold_reason = self.last_error = reason
+            return False
         ram = await self._ram_pct()
         if ram is not None and ram < st["min_free_ram"]:
             self.hold_reason = f"Chờ RAM: còn {ram}% (cần ≥ {st['min_free_ram']}%)"
@@ -104,7 +116,8 @@ class Runner:
 
     async def _tick(self):
         if not (self.create_on or self.grant_on):
-            self.hold_reason = None
+            if not self.create_stop:   # giữ câu lỗi "đã dừng pha 1" trên giao diện
+                self.hold_reason = None
             return
         st = db.get_settings()
         now = time.time()
@@ -192,6 +205,17 @@ class Runner:
         fresh = [p for p in imgs if str(p) not in used]
         return str(random.choice(fresh or imgs))
 
+    def _halt_create(self, job_id, reason):
+        """Gặp lỗi khi TẠO Page → DỪNG pha 1 ngay, không chạy tiếp profile khác (tránh Facebook chặn thêm nick).
+        Giữ đúng câu lỗi để hiện lên giao diện tới khi người dùng bấm 'Chạy pha 1' lại."""
+        reason = str(reason)[:400]
+        self.last_error = reason
+        self.create_stop = reason
+        if self.create_on:
+            self.create_on = False
+            db.log(job_id, f"⛔ DỪNG PHA 1 (không tạo Page tiếp): {reason}. Xử lý xong thì bấm 'Chạy pha 1' lại.")
+        self.hold_reason = "⛔ Đã dừng pha 1: " + reason
+
     # ------------------------------------------------------------ chạy 1 job
     async def _run(self, job_id, phase):
         job = db.get_job(job_id)
@@ -229,12 +253,18 @@ class Runner:
             ok = True
         except CreateFailed as e:
             db.to_failed(job_id, "failed", f"Không tạo được Page: {e}", await self._shot(page, job_id, "create"))
+            if phase == 1:
+                self._halt_create(job_id, f"Facebook báo lỗi khi tạo Page: {e}")
         except fb.Blocked as e:
             db.to_failed(job_id, "checkpoint", str(e), await self._shot(page, job_id, "checkpoint"))
+            if phase == 1:
+                self._halt_create(job_id, f"Nick bị chặn/checkpoint khi tạo Page: {e}")
         except Exception as e:
             traceback.print_exc()
             msg = str(e).split("\n")[0][:300] or e.__class__.__name__
             db.to_failed(job_id, "failed", msg, await self._shot(page, job_id, "error"))
+            if phase == 1:
+                self._halt_create(job_id, f"Lỗi khi tạo Page: {msg}")
         finally:
             for v in db.grants_for(job_id).values():
                 if v["status"] in ("running", "waiting_confirm"):
@@ -434,13 +464,13 @@ class Runner:
         page = j["page"]
         self.focused = job_id
         await page.bring_to_front()
-        pids = ([ix.pid_of(j["slug"])] if ix.pid_of(j["slug"]) else []) if ix.is_ix(j["slug"]) \
-            else profiles.chrome_pids(j["slug"], main_only=osutil.IS_WIN)
-        if pids:
-            try:
+        try:   # Playwright đã đưa tab lên; đưa cả cửa sổ lên trước là "cố gắng" (macOS: osascript, Windows: Win32)
+            pids = ([ix.pid_of(j["slug"])] if ix.pid_of(j["slug"]) else []) if ix.is_ix(j["slug"]) \
+                else profiles.chrome_pids(j["slug"], main_only=osutil.IS_WIN)
+            if pids:
                 osutil.bring_to_front(min(pids))
-            except Exception:
-                pass
+        except Exception:
+            pass
         try:
             await page.locator('input[type="password"]').first.focus()
         except Exception:
@@ -457,6 +487,7 @@ class Runner:
                 "phase2": [k for k, j in items if j["phase"] == 2],
                 "waiting": [k for k, j in items if j["waiting"]],
                 "focused": self.focused, "hold_reason": self.hold_reason,
+                "create_stop": self.create_stop,
                 "ram_free": self._ram[1], "last_error": self.last_error}
 
 

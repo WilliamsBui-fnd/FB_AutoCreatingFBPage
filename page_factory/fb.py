@@ -39,7 +39,7 @@ T = {
     "save": ["Lưu", "Save"],
     "create_title": ["Tạo Trang", "Create a Page", "Create Page"],
     "name_label": ["Tên Trang", "Page name"],
-    "category_label": ["Tìm kiếm hạng mục", "Hạng mục", "Category"],
+    "category_label": ["Tìm kiếm hạng mục", "Hạng mục", "Category", "Search category"],
     "create_btn": ["Tạo Trang", "Create Page"],
     "created": ["Thành công! Bạn đã tạo", "Đã tạo xong Trang", "Chọn loại Trang",
                 "You've created", "You created", "Your Page has been created", "Page created",
@@ -230,6 +230,11 @@ def _account_menu(page):
     return dialog_with(page, "logout").last
 
 
+def _logout_item(dlg):
+    # FB đổi "Đăng xuất" từ button sang menuitem (2026-11) → nhận cả hai
+    return dlg.get_by_role("menuitem", name=rx("logout")).or_(btn_loc(dlg, "logout"))
+
+
 async def open_account_menu(page):
     """Mở menu ảnh đại diện và CHỜ nó tải xong (lúc đầu menu chỉ là khung xám)."""
     sel = ", ".join(f'div[role="banner"] [aria-label="{a}"]' for a in T["avatar_btn"])
@@ -237,7 +242,7 @@ async def open_account_menu(page):
     for _ in range(30):
         await page.wait_for_timeout(500)
         dlg = _account_menu(page)
-        if await dlg.count() and await btn_loc(dlg, "logout").count():
+        if await dlg.count() and await _logout_item(dlg).count():
             await page.wait_for_timeout(500)
             return dlg
     raise StepError("Menu ảnh đại diện không tải xong sau 15s")
@@ -476,7 +481,16 @@ async def submit_create_form(page, name: str, category: str, log) -> None:
     await name_box.fill("")
     await type_human(page, name_box, name)
     await page.wait_for_timeout(1500)
-    cat = page.get_by_label(rx("category_label", exact=False)).first
+    cat_rx = rx("category_label", exact=False)
+    cat_label = page.get_by_label(cat_rx)
+    if await cat_label.count():
+        cat = cat_label.first
+    else:
+        # Facebook's English create form currently renders this as a placeholder,
+        # not an accessible label (get_by_label("Category") finds nothing).
+        cat = page.get_by_placeholder(cat_rx).first
+        if not await cat.count():
+            raise StepError("Không tìm thấy ô nhập hạng mục (label/placeholder Facebook đã thay đổi)")
     await pause(page)
     await cat.click(timeout=15000)
     await type_human(page, cat, cat_ui)
@@ -703,14 +717,20 @@ async def grant_admin(page, via_id: str, via_name: str, log) -> str:
     box = dlg.locator("input").first
     await pause(page, 0.6)
     await box.click()
-    await type_human(page, box, via_name)
     target = None
-    for _ in range(12):
-        await page.wait_for_timeout(800)
-        opts = page.locator('[role="option"]')
-        for i in range(await opts.count()):
-            if via_id in await opts.nth(i).evaluate("e => e.outerHTML"):
-                target = opts.nth(i)
+    # Tìm bằng ID trước (không nhầm trùng tên); không ra thì thử lại bằng tên.
+    for q in dict.fromkeys([via_id, via_name]):
+        if q != via_id:
+            await box.fill("")
+        await type_human(page, box, q)
+        for _ in range(12):
+            await page.wait_for_timeout(800)
+            opts = page.locator('[role="option"]')
+            for i in range(await opts.count()):
+                if via_id in await opts.nth(i).evaluate("e => e.outerHTML"):
+                    target = opts.nth(i)
+                    break
+            if target:
                 break
         if target:
             break

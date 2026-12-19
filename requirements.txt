@@ -1,6 +1,6 @@
 # Thư viện cho tool Tạo Page (page_factory) — macOS và Windows.
 # Trình duyệt: dùng Google Chrome có sẵn trên máy qua CDP (connect_over_cdp) → KHÔNG cần `playwright install`.
-playwright>=1.49
+playwright>=1.48
 keyring>=25          # macOS: Keychain · Windows: Credential Manager (mật khẩu nick, chỉ dùng khi bật auto_password)
 psutil>=5.9          # Windows: liệt kê tiến trình Chrome, đo RAM trống
 pyzipper>=0.3.6      # Sao lưu: nén AES-256 sổ hồ sơ ixBrowser (thay ảnh đĩa .dmg của macOS)
