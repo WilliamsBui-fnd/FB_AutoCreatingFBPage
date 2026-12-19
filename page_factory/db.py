@@ -95,6 +95,70 @@ BIRDS_EN = [b + " Bird" for b in [
     "Pheasant", "Quail", "Swan", "Albatross", "Cockatoo", "Kiwi", "Parakeet", "Peacock", "Toucan", "Osprey",
 ]]
 
+# Cặp tên mặc định (Chrome, ixBrowser). Sau khi lưu, hai danh sách sửa độc lập.
+FISH = [
+    ("Cá chép", "Common Carp"), ("Cá vàng", "Goldfish"),
+    ("Cá trắm cỏ", "Grass Carp"), ("Cá trắm đen", "Black Carp"),
+    ("Cá mè trắng", "Silver Carp"), ("Cá mè hoa", "Bighead Carp"),
+    ("Cá rô đồng", "Climbing Perch"), ("Cá rô phi", "Tilapia"),
+    ("Cá lóc", "Snakehead"), ("Cá trê", "Walking Catfish"),
+    ("Cá tra", "Striped Catfish"), ("Cá basa", "Basa"),
+    ("Cá tai tượng", "Giant Gourami"), ("Cá sặc rằn", "Snakeskin Gourami"),
+    ("Cá bảy màu", "Guppy"), ("Cá betta", "Betta"),
+    ("Cá đĩa", "Discus"), ("Cá thần tiên", "Angelfish"),
+    ("Cá neon", "Neon Tetra"), ("Cá ngựa vằn", "Zebra Danio"),
+    ("Cá rồng", "Arowana"), ("Cá tầm", "Sturgeon"),
+    ("Cá hồi Đại Tây Dương", "Atlantic Salmon"), ("Cá hồi vân", "Rainbow Trout"),
+    ("Cá chình", "Eel"), ("Cá chẽm", "Barramundi"),
+    ("Cá mú", "Grouper"), ("Cá hồng", "Snapper"),
+    ("Cá thu", "Mackerel"), ("Cá ngừ vây vàng", "Yellowfin Tuna"),
+    ("Cá trích", "Herring"), ("Cá mòi", "Sardine"),
+    ("Cá cơm", "Anchovy"), ("Cá đối", "Mullet"),
+    ("Cá chim trắng", "Silver Pomfret"), ("Cá bơn", "Flounder"),
+    ("Cá kiếm", "Swordfish"), ("Cá buồm", "Sailfish"),
+    ("Cá chuồn", "Flying Fish"), ("Cá nóc", "Pufferfish"),
+    ("Cá hề", "Clownfish"), ("Cá bướm", "Butterflyfish"),
+    ("Cá mó", "Parrotfish"), ("Cá sư tử", "Lionfish"),
+    ("Cá đuối manta", "Manta Ray"), ("Cá mập voi", "Whale Shark"),
+    ("Cá mập đầu búa", "Hammerhead Shark"), ("Cá mập trắng", "Great White Shark"),
+    ("Cá mặt trăng", "Ocean Sunfish"), ("Cá ngựa", "Seahorse"),
+]
+
+AFRICAN_WILDLIFE = [
+    ("Sư tử", "Lion"), ("Báo hoa mai", "Leopard"),
+    ("Báo săn", "Cheetah"), ("Linh miêu tai đen", "Caracal"),
+    ("Mèo đồng cỏ châu Phi", "Serval"), ("Mèo chân đen", "Black-Footed Cat"),
+    ("Chó hoang châu Phi", "African Wild Dog"), ("Chó rừng lưng đen", "Black-Backed Jackal"),
+    ("Cáo tai to", "Bat-Eared Fox"), ("Cáo sa mạc", "Fennec Fox"),
+    ("Linh cẩu đốm", "Spotted Hyena"), ("Linh cẩu nâu", "Brown Hyena"),
+    ("Lửng mật", "Honey Badger"), ("Cầy vằn", "Banded Mongoose"),
+    ("Cầy meerkat", "Meerkat"), ("Cầy hương châu Phi", "African Civet"),
+    ("Voi đồng cỏ châu Phi", "African Savanna Elephant"), ("Voi rừng châu Phi", "African Forest Elephant"),
+    ("Tê giác trắng", "White Rhinoceros"), ("Tê giác đen", "Black Rhinoceros"),
+    ("Hà mã", "Hippopotamus"), ("Hà mã lùn", "Pygmy Hippopotamus"),
+    ("Hươu cao cổ", "Giraffe"), ("Hươu đùi vằn", "Okapi"),
+    ("Ngựa vằn đồng bằng", "Plains Zebra"), ("Ngựa vằn núi", "Mountain Zebra"),
+    ("Trâu rừng châu Phi", "African Buffalo"), ("Lợn bướu", "Warthog"),
+    ("Linh dương đầu bò xanh", "Blue Wildebeest"), ("Linh dương đầu bò đen", "Black Wildebeest"),
+    ("Linh dương impala", "Impala"), ("Linh dương nhảy", "Springbok"),
+    ("Linh dương Thomson", "Thomson's Gazelle"), ("Linh dương Grant", "Grant's Gazelle"),
+    ("Linh dương kudu lớn", "Greater Kudu"), ("Linh dương sừng kiếm", "Scimitar-Horned Oryx"),
+    ("Linh dương cổ dài", "Gerenuk"), ("Linh dương nước", "Waterbuck"),
+    ("Khỉ đột núi", "Mountain Gorilla"), ("Tinh tinh", "Chimpanzee"),
+    ("Tinh tinh lùn", "Bonobo"), ("Khỉ đầu chó ô liu", "Olive Baboon"),
+    ("Khỉ mặt chó", "Mandrill"), ("Vượn cáo đuôi vòng", "Ring-Tailed Lemur"),
+    ("Thú ăn kiến đất", "Aardvark"), ("Nhím mào", "Crested Porcupine"),
+    ("Cá sấu sông Nile", "Nile Crocodile"), ("Kỳ đà sông Nile", "Nile Monitor"),
+    ("Trăn đá châu Phi", "African Rock Python"), ("Rắn mamba đen", "Black Mamba"),
+]
+
+NAME_LISTS = {
+    "birds": BIRDS, "birds_en": BIRDS_EN,
+    "fish": [vi for vi, en in FISH], "fish_en": [en for vi, en in FISH],
+    "african_wildlife": [vi for vi, en in AFRICAN_WILDLIFE],
+    "african_wildlife_en": [en for vi, en in AFRICAN_WILDLIFE],
+}
+
 RANDOM_CATEGORY = "Ngẫu nhiên"   # job mang giá trị này → bốc 1 hạng mục trong `categories` lúc chạy
 CATEGORIES = ["Kinh doanh", "Kinh doanh tại nhà", "Dịch vụ kinh doanh", "Trung tâm kinh doanh", "Mua sắm & bán lẻ",
               "Trung tâm mua sắm", "Dịch vụ mua sắm", "Khu vực mua sắm"]   # đã kiểm tra có trong gợi ý FB 2026-11-09
@@ -129,8 +193,7 @@ DEFAULT_SETTINGS = {
     "max_per_name": 15,      # mỗi tên gợi ý tạo tối đa N Page (một → mười lăm)
     "page_cooldown_days": 6, # nick vừa tạo Page chưa đủ N ngày → cảnh báo trước khi cho tạo Page tiếp (0 = tắt)
     # Tên gợi ý (bấm ô Mẫu tên). Tên dùng hết max_per_name số thì tự ẩn khỏi gợi ý.
-    "birds": BIRDS,          # gợi ý cho profile Chrome (FB tiếng Việt): "Chim sẻ {chu}"
-    "birds_en": BIRDS_EN,    # gợi ý cho profile ixBrowser (FB tiếng Anh): "Robin Bird {en}"
+    **NAME_LISTS,
 }
 
 PHASE1 = ("queued", "creating")
@@ -213,7 +276,7 @@ def save_settings(data: dict) -> dict:
                 v = max(0, min(60, int(float(v))))
             elif k == "max_per_name":
                 v = max(1, min(100, int(v)))
-            elif k in ("birds", "birds_en", "categories"):
+            elif k == "categories" or k in NAME_LISTS:
                 seen, clean = set(), []
                 for x in (v if isinstance(v, list) else str(v).splitlines()):
                     x = " ".join(str(x).split())

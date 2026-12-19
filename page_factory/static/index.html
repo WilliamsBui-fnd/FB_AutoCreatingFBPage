@@ -160,6 +160,8 @@
   .sug .it:hover, .sug .it.act { background:var(--brand-soft); } .sug .it small { color:var(--muted); white-space:nowrap; }
   .sug .none { padding:11px; color:var(--muted); }
   .tplrow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .name-groups { flex-wrap:wrap; margin-bottom:8px; }
+  .name-lists { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-top:8px; }
   .warn { margin:4px 0 10px; font-size:12px; color:var(--muted); min-height:16px; }
   .warn.bad { color:var(--warn); font-weight:600; }
   .box2 { background:var(--warn-soft); border:1px solid var(--line); border-radius:var(--r-2); padding:12px 14px; margin-top:12px; }
@@ -205,8 +207,8 @@
     <div class="card">
       <h2>Đã chọn <span class="muted small" id="sCount"></span></h2>
       <div id="tplBox1"></div>
-      <div class="small muted" style="margin-bottom:8px">Bấm ô Mẫu tên để chọn tên chim gợi ý: Chrome → "Chim chào mào một, hai…", ixBrowser → "Robin Bird One, Two…".
-        Mỗi tên tối đa <b id="capN">15</b> Page. Tự gõ mẫu khác được: {chu} → một, hai… · {en} → One, Two… · {so} → 1, 2… — sửa tay từng ô nếu muốn.</div>
+      <div class="small muted" style="margin-bottom:8px">Chọn nhóm rồi chọn tên trong ô Mẫu tên. Chrome dùng tiếng Việt, ixBrowser dùng tiếng Anh.
+        Mỗi tên tối đa <b id="capN">15</b> Page. Có thể tự nhập mẫu với {chu} → một, hai… · {en} → One, Two… · {so} → 1, 2…</div>
       <div class="tbl"><table><thead><tr><th>#</th><th>Profile</th><th>Tên Page</th><th></th></tr></thead><tbody id="sBody"></tbody></table></div>
       <div class="box2" id="tplBox2" style="display:none"></div>
       <div style="margin-top:8px"><button class="b sm" id="namesClear">Xoá tên đã điền</button></div>
@@ -304,11 +306,9 @@
     <div class="field"><label>Danh sách hạng mục (mỗi dòng 1 hạng mục — đúng tên trong gợi ý của Facebook) <span class="muted small" id="catCount"></span></label>
       <textarea id="sCats" rows="5" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea>
       <div class="small muted">"🎲 Ngẫu nhiên" bốc 1 hạng mục trong danh sách này cho TỪNG Page lúc tạo.</div></div>
-    <div class="field"><label>Tên gợi ý cho profile ixBrowser — tiếng Anh, dùng với {en} (mỗi dòng 1 tên) <span class="muted small" id="birdEnCount"></span></label>
-      <textarea id="sBirdsEn" rows="6" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea></div>
-    <div class="field"><label>Tên gợi ý cho profile Chrome — tiếng Việt, dùng với {chu} (mỗi dòng 1 tên) <span class="muted small" id="birdCount"></span></label>
-      <textarea id="sBirds" rows="8" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea>
-      <div class="small muted">Tên dùng đủ số Page tối đa sẽ tự ẩn khỏi gợi ý (vẫn giữ trong danh sách này).</div></div>
+    <div class="field"><b>Tên Page gợi ý theo nhóm</b>
+      <div class="small muted">Mở từng nhóm để sửa danh sách, mỗi dòng một tên. Tên đã đủ số Page sẽ tự ẩn khỏi gợi ý.</div>
+      <div id="nameLists"></div></div>
     <div class="field"><label><input type="checkbox" id="sClose"> Đóng Chrome của profile khi xong / lỗi (kể cả cửa sổ đang mở sẵn)</label></div>
     <div class="field"><label><input type="checkbox" id="sAuto"> Xác nhận xong → tự đưa cửa sổ đang chờ kế tiếp lên</label></div>
     <div class="field"><label><input type="checkbox" id="sAutoPw"> Tự nhập mật khẩu khi Facebook đòi xác thực (lấy từ Keychain; sai / lỗi → chờ xác nhận tay)</label></div>
@@ -508,7 +508,8 @@ function fillCatSelect(sel, s, value){
     + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   $(sel).value = (value === RANDOM || cats.includes(value)) ? value : RANDOM;
 }
-// ---------- mẫu tên + gợi ý tên chim (mỗi tên tối đa max_per_name Page)
+// ---------- mẫu tên + gợi ý theo nhóm (mỗi tên tối đa max_per_name Page)
+const NAME_GROUPS = {birds:"Chim", fish:"Cá", african_wildlife:"Động vật hoang dã châu Phi"};
 // Chrome (FB tiếng Việt): "Chim sẻ {chu}" → Chim sẻ một…  ·  ixBrowser (FB tiếng Anh): "Robin Bird {en}" → Robin Bird One…
 const W2N = {}; for(let n=1; n<=999; n++){ W2N[soChu(n)] = n; if(n<100) W2N[enWord(n).toLowerCase()] = n; }
 const cap = () => (STATE && STATE.settings.max_per_name) || 15;
@@ -519,7 +520,9 @@ function tplPrefix(tpl){ const m = (tpl||"").match(/^(.*?)\s*\{(chu|so|en)\}\s*$
 function normTpl(tpl){
   tpl = (tpl||"").trim(); if(!tpl) return "";
   if(/\{(chu|so|en)\}/.test(tpl)) return tpl;
-  const en = ((STATE && STATE.settings.birds_en) || []).some(b => b.toLowerCase() === tpl.toLowerCase()) || /[A-Za-z]\s+Bird$/i.test(tpl);
+  const en = Object.keys(NAME_GROUPS).some(key =>
+    STATE?.settings[key+"_en"]?.some(name => name.toLowerCase() === tpl.toLowerCase())
+  ) || /[A-Za-z]\s+Bird$/i.test(tpl);
   return tpl + (en ? " {en}" : " {chu}");
 }
 function numOf(name, prefix){
@@ -539,18 +542,32 @@ const freeNums = (prefix, start) => { const u = usedNums(prefix), out = []; for(
 const nextFree = prefix => { const f = freeNums(prefix, 1); return f.length ? f[0] : null; };
 const emptyRows = src => selected.filter(s => !(names[s]||"").trim() && (!src || srcOfSlug(s) === src));
 
-function tplBlockHTML(k, label){
-  return `<div class="tplrow"><span class="small muted">${label}</span>
-    <span class="sugwrap"><input type="text" id="tpl${k}" placeholder="Bấm để chọn tên chim gợi ý…" autocomplete="off" style="width:250px">
+function tplBlockHTML(k, label, group="birds"){
+  const buttons = Object.entries(NAME_GROUPS).map(([key, title]) =>
+    `<button type="button" data-group="${key}" class="${key===group?"active":""}" aria-pressed="${key===group}">${title}</button>`).join("");
+  return `<div class="seg name-groups" id="groups${k}" role="group" aria-label="Nhóm tên">${buttons}</div>
+    <div class="tplrow"><label class="small muted" for="tpl${k}">${label}</label>
+    <span class="sugwrap"><input type="text" id="tpl${k}" placeholder="Chọn hoặc tìm tên trong nhóm…" autocomplete="off" style="width:250px">
       <div class="sug" id="sug${k}"></div></span>
     <span class="small muted">bắt đầu từ</span><input type="number" id="start${k}" value="1" min="1" style="width:64px">
     <button class="b sm primary" id="fill${k}">Điền tên</button></div><div class="warn" id="warn${k}"></div>`;
 }
 function wireTpl(k){
   const inp = $("#tpl"+k), st = $("#start"+k);
+  const buttons = $("#groups"+k).querySelectorAll("button");
+  buttons.forEach(btn => btn.onclick = () => {
+    if(!btn.classList.contains("active")){
+      buttons.forEach(b => {
+        b.classList.toggle("active", b===btn);
+        b.setAttribute("aria-pressed", b===btn);
+      });
+      inp.value = ""; st.value = 1; updateWarn(k);
+    }
+    inp.focus();
+  });
   inp.onfocus = () => showSug(k); inp.onclick = () => showSug(k);
   inp.oninput = () => { showSug(k); updateWarn(k); };
-  inp.onblur = () => setTimeout(()=>$("#sug"+k).classList.remove("show"), 180);
+  inp.onblur = () => $("#sug"+k).classList.remove("show");
   inp.onkeydown = e => { if(e.key==="Enter"){ const first = $("#sug"+k+" .it"); if(first && $("#sug"+k).classList.contains("show")) first.dispatchEvent(new Event("mousedown")); else fillNames(k); } };
   st.oninput = () => updateWarn(k);
   $("#fill"+k).onclick = () => fillNames(k);
@@ -565,11 +582,12 @@ function sugGroup(list, ph, q, title){
 function showSug(k){
   const box = $("#sug"+k), q = ($("#tpl"+k).value||"").replace(/\{(chu|so|en)\}/g,"").trim().toLowerCase();
   const st = STATE ? STATE.settings : {};
+  const group = $("#groups"+k+" .active").dataset.group;
   // gợi ý theo loại profile đang chờ đặt tên: ix → tên tiếng Anh, Chrome → tên tiếng Việt (chưa chọn gì → cả hai)
   const want = new Set(emptyRows().map(srcOfSlug)); if(!want.size){ want.add("ix"); want.add("chrome"); }
   const firstIx = emptyRows().length && srcOfSlug(emptyRows()[0]) === "ix";
-  const gIx = want.has("ix") ? sugGroup(st.birds_en||[], "en", q, `🟣 Cho profile ixBrowser (tiếng Anh) · ${emptyRows("ix").length} chờ tên`) : "";
-  const gCh = want.has("chrome") ? sugGroup(st.birds||[], "chu", q, `🔵 Cho profile Chrome (tiếng Việt) · ${emptyRows("chrome").length} chờ tên`) : "";
+  const gIx = want.has("ix") ? sugGroup(st[group+"_en"]||[], "en", q, `🟣 Cho profile ixBrowser (tiếng Anh) · ${emptyRows("ix").length} chờ tên`) : "";
+  const gCh = want.has("chrome") ? sugGroup(st[group]||[], "chu", q, `🔵 Cho profile Chrome (tiếng Việt) · ${emptyRows("chrome").length} chờ tên`) : "";
   const html = firstIx ? gIx + gCh : gCh + gIx;
   box.innerHTML = html || `<div class="none">Không còn tên gợi ý phù hợp (tên dùng đủ ${cap()} Page đã ẩn) — thêm ở tab Cài đặt.</div>`;
   box.querySelectorAll(".it").forEach(it => it.onmousedown = e => { e.preventDefault();
@@ -618,7 +636,7 @@ function renderTplBox2(){
   const box = $("#tplBox2"), empty = emptyRows().length;
   const named = selected.length - empty;
   if(!(named && empty)){ box.style.display = "none"; box.dataset.on = ""; return; }
-  if(!box.dataset.on){ box.innerHTML = `<div class="small" style="margin-bottom:6px"><b id="box2Title"></b></div>` + tplBlockHTML(2, "Mẫu tên tiếp"); wireTpl(2); box.dataset.on = "1"; }
+  if(!box.dataset.on){ box.innerHTML = `<div class="small" style="margin-bottom:6px"><b id="box2Title"></b></div>` + tplBlockHTML(2, "Mẫu tên tiếp", $("#groups1 .active").dataset.group); wireTpl(2); box.dataset.on = "1"; }
   box.style.display = "";
   const ni = emptyRows("ix").length, nc = emptyRows("chrome").length;
   $("#box2Title").textContent = `Còn ${empty} profile chưa có tên` + (ni && nc ? ` (${ni} ixBrowser, ${nc} Chrome)` : ni ? " (ixBrowser)" : " (Chrome)") + " — chọn tên cho các profile này:";
@@ -971,6 +989,14 @@ function readVias(keepEmpty){
 }
 $("#viaAdd").onclick = () => { const v = readVias(true); v.push({url:"",id:"",name:""}); renderVias(v);
   const ins = $("#viaList").querySelectorAll("input"); ins[ins.length-1].placeholder = "https://www.facebook.com/..."; ins[ins.length-1].focus(); };
+$("#nameLists").innerHTML = Object.entries(NAME_GROUPS).map(([key, title]) =>
+  `<details><summary>${title}</summary><div class="name-lists">
+    <div class="field"><label for="list-${key}">Chrome · Tiếng Việt {chu} <span class="muted small"></span></label>
+      <textarea id="list-${key}" name="${key}" rows="7"></textarea></div>
+    <div class="field"><label for="list-${key}_en">ixBrowser · Tiếng Anh {en} <span class="muted small"></span></label>
+      <textarea id="list-${key}_en" name="${key}_en" rows="7"></textarea></div>
+  </div></details>`).join("");
+const nameLists = [...$("#nameLists").querySelectorAll("textarea")];
 function loadSettingsForm(s){
   renderVias(s.vias); fillCatSelect("#sCat", s, s.category); fillCatSelect("#cat", s, s.category);
   $("#sCats").value=(s.categories||[]).join("\n"); $("#catCount").textContent=`(${(s.categories||[]).length} hạng mục)`; $("#sAvatar").value=s.avatar_dir; const ac=$("#avatarCount"); if(ac) ac.textContent = s.avatar_count!=null ? `— tool đọc được ${s.avatar_count} ảnh` : ""; $("#sConc").value=s.concurrency;
@@ -980,8 +1006,11 @@ function loadSettingsForm(s){
   $("#sTypeMin").value=s.type_min_ms; $("#sTypeMax").value=s.type_max_ms;
   $("#sClose").checked=s.close_chrome; $("#sAuto").checked=s.auto_next; $("#sAutoPw").checked=!!s.auto_password; $("#pfN").textContent = s.prefetch;
   $("#sMaxPer").value=s.max_per_name; $("#capN").textContent=s.max_per_name; $("#sCooldown").value=s.page_cooldown_days;
-  $("#sBirds").value=(s.birds||[]).join("\n"); $("#birdCount").textContent=`(${(s.birds||[]).length} tên)`;
-  $("#sBirdsEn").value=(s.birds_en||[]).join("\n"); $("#birdEnCount").textContent=`(${(s.birds_en||[]).length} tên)`;
+  for(const field of nameLists){
+    const list = s[field.name] || [];
+    field.value = list.join("\n");
+    field.labels[0].querySelector("span").textContent = `(${list.length} tên)`;
+  }
 }
 $("#sSave").onclick = async () => {
   try { const s = await api("/api/settings", {vias:readVias(), category:$("#sCat").value, categories:$("#sCats").value.split("\n"), avatar_dir:$("#sAvatar").value,
@@ -991,7 +1020,7 @@ $("#sSave").onclick = async () => {
       start_delay_min:+$("#sStartMin").value, start_delay_max:+$("#sStartMax").value,
       step_delay_min:+$("#sStepMin").value, step_delay_max:+$("#sStepMax").value,
       type_min_ms:+$("#sTypeMin").value, type_max_ms:+$("#sTypeMax").value,
-      birds:$("#sBirds").value.split("\n"), birds_en:$("#sBirdsEn").value.split("\n")});
+      ...Object.fromEntries(nameLists.map(field => [field.name, field.value.split("\n")]))});
     STATE.settings = s; loadSettingsForm(s); toast("Đã lưu cài đặt"); } catch(e){ toast(e.message); }
 };
 

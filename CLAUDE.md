@@ -84,9 +84,10 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   "Chào mừng bạn đến với Trang mới" (Dùng Trang) + bù avatar. ID Page dự phòng: `/pages/?category=your_pages` (ở nick cá nhân).
   Menu tài khoản = `role=dialog` có nút "Đăng xuất" (khung Messenger cũng là dialog).
   Hộp "Bạn đang ở chế độ ngủ" (nick bật giờ nghỉ, hiện ban đêm, che toàn trang) → tự bấm OK (`dismiss_blocking_popups`, gọi trong goto + trước thao tác chính).
-  Tên Page: ô Mẫu tên gợi ý 50 tên chim ("Chim chào mào {chu}" → một…mười lăm), mỗi tên tối đa 15 Page (Cài đặt);
-  profile ixBrowser gợi ý 50 tên chim tiếng Anh kiểu B ("Robin Bird {en}" → One…Fifteen); mẫu {en} chỉ điền dòng ix, {chu}
-  chỉ điền dòng Chrome; tự bỏ số đã dùng + cảnh báo nên bắt đầu từ số nào; thiếu số → ô mẫu tên thứ hai; server chặn tên trùng.
+  Chọn nhóm Chim, Cá hoặc Động vật hoang dã châu Phi rồi chọn tên trong ô Mẫu tên.
+  Mỗi nhóm mặc định có 50 tên tiếng Việt cho Chrome ("Cá chép {chu}") và 50 tên tiếng Anh cho ixBrowser ("Lion {en}").
+  Có thể sửa từng danh sách và giới hạn số Page mỗi tên (mặc định 15) trong Cài đặt.
+  Tool bỏ qua số đã dùng, hiện ô Mẫu tên tiếp nếu còn profile trống và chặn tên trùng trên server.
   GIÃN CÁCH tạo Page theo nick (Cài đặt `page_cooldown_days`, mặc định 6): thêm job mà nick có Page gần nhất trong Nhật ký
   < N ngày / đang có job chờ tạo / chọn 2 lần trong lượt → server trả 409 `cooldown` + danh sách → popup: tick bỏ nick hoặc
   "Vẫn tạo tất cả" (gửi lại với `force`). Danh sách profile có nhãn 🕒 số ngày từ Page gần nhất.
