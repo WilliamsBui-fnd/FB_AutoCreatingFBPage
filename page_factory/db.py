@@ -70,6 +70,10 @@ EXTRA_COLS = {
     "page_created_at": "TEXT",                       # thời điểm tạo Page
     "used": "INTEGER NOT NULL DEFAULT 0",            # người dùng đánh dấu Page đã dùng (lên camp…)
     "used_at": "TEXT",
+    # Chống tạo trùng khi Thử lại: lần đầu ghi ID các Page CÙNG TÊN đã có sẵn (JSON) + cờ đã bấm nút Tạo Trang.
+    # Lần chạy sau thấy cờ đã bấm và có Page cùng tên MỚI (ngoài pre_pages) → dùng Page đó, không tạo lại.
+    "pre_pages": "TEXT",
+    "create_clicked": "INTEGER NOT NULL DEFAULT 0",
 }
 
 BIRDS = [
@@ -236,7 +240,8 @@ def set_via_identity(url: str, via_id: str, name: str) -> None:
 
 JOB_FIELDS = ("id", "profile_slug", "profile_name", "page_name", "category", "lane", "status", "step", "error",
               "shot", "attempts", "avatar", "page_profile_id", "delegate_page_id", "page_created",
-              "page_created_at", "used", "used_at", "position", "created_at", "updated_at")
+              "page_created_at", "used", "used_at", "position", "created_at", "updated_at",
+              "pre_pages", "create_clicked")
 
 
 def _job(r: sqlite3.Row) -> dict:
@@ -306,6 +311,13 @@ def update_job(job_id: int, **fields) -> None:
 def log(job_id: int, msg: str) -> None:
     with db() as c:
         c.execute("INSERT INTO events(job_id, ts, msg) VALUES(?, ?, ?)", (job_id, _now(), msg))
+
+
+def has_event(job_id: int, prefix: str) -> bool:
+    """Nhật ký job có dòng bắt đầu bằng `prefix` không (đọc lịch sử của DB cũ chưa có cột mới)."""
+    with db() as c:
+        return c.execute("SELECT 1 FROM events WHERE job_id = ? AND substr(msg, 1, ?) = ? LIMIT 1",
+                         (job_id, len(prefix), prefix)).fetchone() is not None
 
 
 def events(job_id: int, limit: int = 80) -> list:

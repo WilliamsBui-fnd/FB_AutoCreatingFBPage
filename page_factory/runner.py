@@ -9,6 +9,7 @@ Giới hạn chung: tổng Chrome tool mở ≤ `max_windows`, RAM trống ≥ `
 from __future__ import annotations
 
 import asyncio
+import json
 import random
 import re
 import shutil
@@ -196,6 +197,20 @@ class Runner:
         except Exception:
             return None
 
+    @staticmethod
+    def _pre_pages(job, now_ids: set) -> set:
+        """ID các Page cùng tên đã có TRƯỚC lần bấm Tạo đầu tiên (ghi 1 lần vào job, các lần Thử lại dùng lại)."""
+        if job["pre_pages"] is not None:
+            return set(json.loads(job["pre_pages"]))
+        jid = job["id"]
+        # DB cũ chưa có cột: lần trước đã bấm Tạo mà không ghi "Lưu ý: nick đã có…" → lúc đó chưa có Page cùng tên
+        if db.has_event(jid, "Đã bấm Tạo Trang") and not db.has_event(jid, "Lưu ý: nick đã có"):
+            ids = set()
+        else:
+            ids = set(now_ids)
+        db.update_job(jid, pre_pages=json.dumps(sorted(ids)))
+        return ids
+
     def _pick_avatar(self, avatar_dir):
         d = osutil.resolve_dir(avatar_dir)   # chịu lệch chuẩn hoá Unicode (NFC/NFD) của tên thư mục tiếng Việt
         imgs = sorted(p for p in d.glob("*") if p.suffix.lower() in IMG_EXT) if d.is_dir() else []
@@ -256,13 +271,22 @@ class Runner:
             if phase == 1:
                 self._halt_create(job_id, f"Facebook báo lỗi khi tạo Page: {e}")
         except fb.Blocked as e:
-            db.to_failed(job_id, "checkpoint", str(e), await self._shot(page, job_id, "checkpoint"))
+            detail = await fb.blocked_detail(page)   # chờ trang checkpoint tải xong → ảnh + nội dung có ích
+            msg = str(e) + (f" — Facebook: {detail}" if detail else "")
+            db.to_failed(job_id, "checkpoint", msg, await self._shot(page, job_id, "checkpoint"))
             if phase == 1:
-                self._halt_create(job_id, f"Nick bị chặn/checkpoint khi tạo Page: {e}")
+                self._halt_create(job_id, f"Nick bị chặn/checkpoint khi tạo Page: {msg}")
         except Exception as e:
-            traceback.print_exc()
-            msg = str(e).split("\n")[0][:300] or e.__class__.__name__
-            db.to_failed(job_id, "failed", msg, await self._shot(page, job_id, "error"))
+            if fb.is_closed_error(e):
+                msg = "Chrome/tab của profile bị đóng giữa chừng (đóng cửa sổ hoặc Chrome tự thoát) — bấm Thử lại"
+                j = db.get_job(job_id) or {}
+                if phase == 1 and j.get("create_clicked") and not j.get("page_created"):
+                    msg += ". Đã bấm Tạo Trang trước khi đóng: khi Thử lại tool sẽ kiểm tra Page đã có chưa, không tạo trùng"
+                db.to_failed(job_id, "failed", msg, None)
+            else:
+                traceback.print_exc()
+                msg = str(e).split("\n")[0][:300] or e.__class__.__name__
+                db.to_failed(job_id, "failed", msg, await self._shot(page, job_id, "error"))
             if phase == 1:
                 self._halt_create(job_id, f"Lỗi khi tạo Page: {msg}")
         finally:
@@ -299,12 +323,26 @@ class Runner:
                 log(f"Hạng mục ngẫu nhiên: bốc \"{cat}\" trong {len(cats)} hạng mục")
                 job = db.get_job(job_id)
             # Page cùng tên đã có từ trước → không nhầm là Page mới, và dùng để đối chiếu khi không chắc đã tạo chưa
-            before = {pid for pid, nm, _ in await fb.list_my_pages(page) if nm.strip() == job["page_name"].strip()}
+            same = {pid: dp for pid, nm, dp in await fb.list_my_pages(page)
+                    if nm.strip() == job["page_name"].strip()}
+            before = self._pre_pages(job, set(same))
             if before:
                 log(f"Lưu ý: nick đã có {len(before)} Page cùng tên \"{job['page_name']}\" từ trước")
             self.exclude[job_id] = before
+            # Lần trước đã bấm Tạo Trang rồi bị ngắt (Chrome đóng / checkpoint…) → FB có thể ĐÃ tạo Page.
+            new = sorted(set(same) - before, key=int)
+            clicked = job["create_clicked"] or db.has_event(job_id, "Đã bấm Tạo Trang")
+            if clicked and new:
+                pid = new[-1]
+                db.update_job(job_id, page_created=1, page_created_at=db._now(), page_profile_id=pid,
+                              delegate_page_id=same[pid])
+                log(f"Lần chạy trước đã bấm Tạo Trang và Facebook ĐÃ tạo Page (ID {pid}) — dùng Page này,"
+                    f" không tạo lại")
+                self._save_to_page_manager(job_id)
+                return await self._phase_create(job_id, page, log)   # page_created=1 → đi tiếp phần bù avatar
+            mark = lambda: db.update_job(job_id, create_clicked=1)  # noqa: E731
             try:
-                await fb.submit_create_form(page, job["page_name"], job["category"], log)
+                await fb.submit_create_form(page, job["page_name"], job["category"], log, on_submit=mark)
             except fb.StepError as e:
                 # Không chắc → đối chiếu danh sách Page: có Page mới cùng tên = FB đã tạo (tránh tạo trùng khi Thử lại)
                 await self._shot(page, job_id, "uncertain")

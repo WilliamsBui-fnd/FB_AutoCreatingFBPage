@@ -56,5 +56,5 @@ Sổ ixBrowser mặc định `%USERPROFILE%\Desktop\AI_01\logs\ix_profiles.json`
 (đổi bằng `AUTOCAMPSET_IX_HOME`) — chưa có công cụ capture hồ sơ ix trên Windows.
 
 ## Bảo mật
-- Mật khẩu nick và token bot ở **Keychain macOS**, không nằm trong file.
+- Mật khẩu nick và token bot ở **Keychain macOS** / **Windows Credential Manager**, không nằm trong file.
 - Các đường dẫn tuyệt đối trong code trỏ tới máy đang chạy (`/Users/mac/Documents/...`).

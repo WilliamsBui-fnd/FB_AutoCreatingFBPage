@@ -197,6 +197,35 @@ async def check_blocked(page) -> None:
             raise Blocked(f"Facebook báo: {t}")
 
 
+def is_closed_error(e: BaseException) -> bool:
+    """Lỗi do tab/Chrome bị đóng giữa chừng (người dùng đóng cửa sổ, Chrome thoát/crash)."""
+    return e.__class__.__name__ == "TargetClosedError" or "has been closed" in str(e) \
+        or "Target closed" in str(e) or "Browser closed" in str(e)
+
+
+async def blocked_detail(page) -> str:
+    """Chờ trang checkpoint/đăng nhập tải xong rồi đọc vài dòng nội dung chính (FB đang đòi gì).
+    Trang checkpoint hiện khung xám (đang tải) vài giây → chụp ngay sẽ không thấy gì."""
+    if page is None or page.is_closed():
+        return ""
+    try:
+        await page.wait_for_load_state("networkidle", timeout=15000)
+    except Exception:
+        pass
+    text = ""
+    for _ in range(10):  # chờ tới khi có chữ thật trong khung giữa (tối đa ~10 giây)
+        try:
+            await page.wait_for_timeout(1000)
+            loc = page.locator('[role="main"]')
+            text = (await (loc.first if await loc.count() else page.locator("body")).inner_text(timeout=3000))
+        except Exception:
+            break
+        if len(text.strip()) > 20:
+            break
+    lines = [ln.strip() for ln in text.splitlines() if len(ln.strip()) > 2]
+    return " · ".join(lines[:4])[:300]
+
+
 async def goto(page, url: str, wait_ms: int = 4000) -> None:
     await page.goto(url, wait_until="domcontentloaded", timeout=60000)
     await page.wait_for_timeout(wait_ms)
@@ -463,9 +492,9 @@ async def _pick_option(page, wanted: list) -> object | None:
     return None
 
 
-async def submit_create_form(page, name: str, category: str, log) -> None:
+async def submit_create_form(page, name: str, category: str, log, on_submit=None) -> None:
     """Điền form Tạo Trang và bấm Tạo. Trả về khi FB báo đã tạo (trình hướng dẫn hiện ra).
-    Lỗi → StepError (Page CHƯA được tạo)."""
+    Lỗi → StepError (Page CHƯA được tạo). `on_submit()` được gọi ngay TRƯỚC cú bấm Tạo (ghi cờ chống tạo trùng)."""
     await goto(page, FB + "/pages/create", 6000)
     txt = await _panel_text(page)
     if not has(txt, "create_title"):
@@ -506,6 +535,8 @@ async def submit_create_form(page, name: str, category: str, log) -> None:
         raise StepError("Nút Tạo Trang bị khoá (tên Page không hợp lệ?) " + await _error_text(page))
     await pause(page)
     await dismiss_blocking_popups(page)
+    if on_submit:
+        on_submit()
     await create.click(timeout=15000)
     log("Đã bấm Tạo Trang, chờ Facebook xử lý")
     for _ in range(45):

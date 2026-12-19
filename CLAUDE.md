@@ -69,7 +69,12 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   mời tay ngoài tool) → ghi nhận, KHÔNG mời lại; đủ 2 via thì job xong, đóng nick, sang nick kế tiếp (`fb.access_state`).
   Chạy TUẦN TỰ (người dùng chốt): mỗi lúc 1 profile, xong/lỗi → đóng Chrome profile đó (kể cả cửa sổ mở sẵn) rồi mới
   sang profile tiếp; mở via xong chờ ngẫu nhiên 10–20 giây; trước mỗi thao tác chính nghỉ ngẫu nhiên 3,5–6,5 giây (thao tác phụ: chọn gợi ý, bật công tắc, chuyển trang… = 60%), gõ TỪNG ký tự với độ trễ ngẫu nhiên riêng 150–200 ms (`fb.type_human`; tất cả ở Cài đặt). Ước tính (chưa tính FB tải trang): pha 1 ≈ 1 phút 35 – 2 phút 21/Page; pha 2 ≈ 1 phút 19 – 1 phút 55/nick (2 via, chưa tính lúc bạn xác nhận mật khẩu). Lỗi/checkpoint → hàng lỗi (+ ảnh). LỖI KHI TẠO PAGE (FB báo tạo quá nhiều / lỗi chung / checkpoint) → pha 1 TỰ DỪNG ngay (`runner._halt_create`: tắt `create_on`, giữ `create_stop` = ĐÚNG câu lỗi FB → banner đỏ ⛔ trên web + ghi nhật ký), KHÔNG chạy tiếp profile khác; bấm "Chạy pha 1" lại để xoá trạng thái và tiếp tục (người dùng chốt 2026-11-17). Hàng chờ pha 2 có TICK CHỌN + nút "Bỏ khỏi hàng chờ" (ready_grant→done, GIỮ Page trong nhật ký; vd. đã mời tay — `db.skip_grant`, bỏ nhiều cùng lúc). Tab **Nhật ký Page**: popup tên/ID/delegate/via/thời gian tạo + đánh dấu đã dùng; Page chưa mời đủ 2 via có nút "Chạy pha 2" (`db.requeue_grant` → ready_grant, rồi bấm chạy ở tab Mời via). DB `data/page_factory.db`; Page tạo xong tự vào `data/pages.db`.
-  Cờ `page_created` → không bao giờ tạo trùng. FB có 2 mẫu form tạo Trang ("Tên Trang" / "Tên Trang (bắt buộc)");
+  Cờ `page_created` → không bao giờ tạo trùng. Thêm (2026-12-19): cột `pre_pages` (ID Page cùng tên có sẵn trước lần
+  bấm Tạo đầu tiên) + `create_clicked` (ghi ngay TRƯỚC cú bấm Tạo Trang) → Thử lại job đã bấm Tạo rồi bị ngắt
+  (Chrome đóng / checkpoint) mà thấy Page cùng tên mới → dùng Page đó, không tạo lại (DB cũ: suy từ nhật ký events).
+  Chrome/tab bị đóng giữa chừng (`fb.is_closed_error`) → lỗi tiếng Việt dễ hiểu, không in traceback.
+  Checkpoint → `fb.blocked_detail` chờ trang tải xong (khung xám vài giây) rồi mới chụp + ghi vài dòng FB báo vào lỗi.
+  Chỉ 1 bản tool chạy: khoá `data/page_factory.lock` (nhấp đúp 2 lần → bản sau chờ rồi chỉ mở trình duyệt). FB có 2 mẫu form tạo Trang ("Tên Trang" / "Tên Trang (bắt buộc)");
   một số via (không phải tất cả) có thêm màn "Chọn loại Trang" sau khi tạo → tick **Doanh nghiệp**, chờ 5 giây, đóng popup che
   (hộp "Tạo mã PIN" Messenger…), bấm Tiếp/Tiếp tục (bị che → bấm bằng lệnh). Page bỏ dở thường không có trong menu chuyển
   trang → mở trang Page, bấm "Chuyển ngay". Page bỏ dở trình hướng dẫn: đóng hộp

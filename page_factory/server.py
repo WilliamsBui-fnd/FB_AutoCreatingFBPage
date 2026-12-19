@@ -587,16 +587,54 @@ def _redirect_log():
     print(f"===== {time.strftime('%Y-%m-%d %H:%M:%S')} bật tool =====", flush=True)
 
 
+def _instance_lock():
+    """Khoá file giữ suốt đời tiến trình: chỉ 1 bản tool chạy trên cùng thư mục data/.
+    (Nhấp đúp biểu tượng 2 lần liền → trước đây bật 2 bản ở 8791 + 8792, cả 2 cùng lấy job từ 1 DB.)
+    Trả về file đang khoá (giữ tham chiếu để không bị đóng), hoặc None nếu bản khác đang giữ."""
+    path = db.DB_PATH.parent / "page_factory.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "a+")
+    try:
+        f.seek(0)
+        if sys.platform == "win32":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def _open_existing(open_browser, wait_s=0.0) -> bool:
+    deadline = time.time() + wait_s
+    while True:
+        existing = _running_instance(DEFAULT_PORT)
+        if existing or time.time() >= deadline:
+            break
+        time.sleep(0.5)
+    if not existing:
+        return False
+    url = f"http://{HOST}:{existing}/"
+    print(f"Tool Tạo Page đã chạy sẵn tại {url}", flush=True)
+    if open_browser:
+        webbrowser.open(url)
+    return True
+
+
 def main():
     _redirect_log()
     open_browser = "--no-browser" not in sys.argv
-    existing = _running_instance(DEFAULT_PORT)
-    if existing:
-        url = f"http://{HOST}:{existing}/"
-        print(f"Tool Tạo Page đã chạy sẵn tại {url}", flush=True)
-        if open_browser:
-            webbrowser.open(url)
+    if _open_existing(open_browser):
         return
+    lock = _instance_lock()
+    if lock is None:   # bản khác đang khởi động → chờ nó mở cổng rồi chỉ mở trình duyệt
+        if not _open_existing(open_browser, wait_s=20):
+            print("Một bản tool khác đang giữ khoá data/page_factory.lock — không bật thêm.", flush=True)
+        return
+    main.lock = lock   # giữ khoá tới khi tiến trình thoát
     port = _free_port(DEFAULT_PORT)
     RUNNER.start_thread()
     httpd = ThreadingHTTPServer((HOST, port), Handler)
