@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import random
 import re
 
@@ -380,7 +381,7 @@ async def set_page_avatar_if_missing(page, page_profile_id: str, avatar: str | N
     if not avatar:
         log("Page chưa có avatar nhưng thư mục ảnh trống — bỏ qua")
         return False
-    log(f"Page chưa có avatar → tải {avatar.rsplit('/', 1)[-1]}")
+    log(f"Page chưa có avatar → tải {os.path.basename(avatar)}")
     await item.first.click(timeout=10000)
     dlg = dialog_with(page, "choose_avatar").last
     await btn_loc(dlg, "upload").wait_for(timeout=15000)
@@ -604,7 +605,7 @@ async def finish_wizard(page, avatar: str | None, log) -> str | None:
             log(hours_note)
             await _click_button(page, "next")
         elif not avatar_done and await text_loc(page, "add_avatar").count():
-            log(f"Tải ảnh đại diện {avatar.rsplit('/', 1)[-1]}")
+            log(f"Tải ảnh đại diện {os.path.basename(avatar)}")
             async with page.expect_file_chooser(timeout=15000) as fc:
                 await text_loc(page, "add_avatar").first.click(timeout=10000)
             await (await fc.value).set_files(avatar)

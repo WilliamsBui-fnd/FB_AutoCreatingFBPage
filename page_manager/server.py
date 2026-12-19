@@ -129,7 +129,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/extract-clipboard":
                 src = extract.read_clipboard()
                 if not src.strip():
-                    return self._error(400, "Clipboard trống. Hãy Cmd+A, Cmd+C trong trang xem nguồn.")
+                    keys = "Ctrl+A, Ctrl+C" if sys.platform == "win32" else "Cmd+A, Cmd+C"
+                    return self._error(400, f"Clipboard trống. Hãy {keys} trong trang xem nguồn.")
                 self._json(extract.extract_page_info(src))
             else:
                 self._error(404, "Không tìm thấy.")

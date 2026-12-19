@@ -17,19 +17,20 @@ Không cần psutil: đọc tiến trình bằng `ps`, nhận profile qua `--use
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
-import signal
 import socket
-import subprocess
+import sys
 import time
 import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
 
-AI01 = Path(os.environ.get("AUTOCAMPSET_IX_HOME", "/Users/mac/Desktop/AI_01"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from autocamp import osutil  # noqa: E402
+
+AI01 = Path(os.environ.get("AUTOCAMPSET_IX_HOME", str(Path.home() / "Desktop" / "AI_01")))
 STORE = AI01 / "logs" / "ix_profiles.json"
 LAUNCH_LOCK = AI01 / "logs" / "launch.lock"
 BIN_MARK = "ixBrowser-Resources"
@@ -51,7 +52,7 @@ class ProfileBusy(IxError):
 def load_store() -> dict:
     if not STORE.exists():
         return {}
-    return json.loads(STORE.read_text())
+    return json.loads(STORE.read_text(encoding="utf-8"))
 
 
 def _key_of(ref: str, data: dict) -> str:
@@ -106,16 +107,21 @@ def running() -> dict:
     """{user_data_dir: (pid, cổng CDP | None)} của các profile ix đang chạy (tiến trình chính)."""
     data = load_store()
     udds = [p["user_data_dir"] for p in data.values()]
-    out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
+    if not udds:
+        return {}
     res = {}
-    for line in out.splitlines():
-        pid, _, cmd = line.strip().partition(" ")
+    for pid, cmd, argv in osutil.processes():
         if BIN_MARK not in cmd or "--type=" in cmd:
             continue
         for udd in udds:
-            if f"--user-data-dir={udd} " in cmd + " ":
+            if osutil.IS_WIN:
+                u = osutil.arg_value(argv, cmd, "--user-data-dir")
+                hit = bool(u) and osutil.same_path(u, udd)
+            else:
+                hit = f"--user-data-dir={udd} " in cmd + " "
+            if hit:
                 m = re.search(r"--remote-debugging-port=(\d+)", cmd)
-                res[udd] = (int(pid), int(m.group(1)) if m else None)
+                res[udd] = (pid, int(m.group(1)) if m else None)
     return res
 
 
@@ -134,14 +140,9 @@ def _port_free(port: int) -> bool:
 
 @contextmanager
 def launch_lock():
-    """Khoá dùng chung với AI_01 khi đếm + mở profile."""
-    LAUNCH_LOCK.parent.mkdir(parents=True, exist_ok=True)
-    with open(LAUNCH_LOCK, "a+") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+    """Khoá dùng chung với AI_01 khi đếm + mở profile (macOS: fcntl, Windows: msvcrt)."""
+    with osutil.file_lock(LAUNCH_LOCK):
+        yield
 
 
 def ensure_running(ref: str, timeout: float = 40) -> str:
@@ -167,7 +168,7 @@ def ensure_running(ref: str, timeout: float = 40) -> str:
         argv = [a for a in prof["argv"]
                 if not a.startswith(("--remote-debugging-port", "--remote-allow-origins", "http://127.0.0.1:"))]
         argv[1:1] = [f"--remote-debugging-port={port}", "--remote-allow-origins=*"]
-        subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        osutil.popen_detached(argv)
         end = time.time() + timeout
         while time.time() < end:   # giữ khoá tới khi cổng lên để tiến trình khác đếm đúng
             if _cdp_alive(port):
@@ -188,16 +189,11 @@ def close(ref: str, timeout: float = 20) -> bool:
     st = running().get(data[_key_of(ref, data)]["user_data_dir"])
     if st is None or st[1] is None:
         return False
-    try:
-        os.kill(st[0], signal.SIGTERM)   # Chromium tắt êm, ghi cookie xuống đĩa
-    except ProcessLookupError:
-        return True
+    osutil.terminate([st[0]], cdp_port=st[1])   # Chromium tắt êm, ghi cookie xuống đĩa
     end = time.time() + timeout
     while time.time() < end:
-        try:
-            os.kill(st[0], 0)
-        except ProcessLookupError:
+        if not osutil.pid_alive(st[0]):
             return True
         time.sleep(0.5)
-    os.kill(st[0], signal.SIGKILL)
+    osutil.force_kill([st[0]])
     return True

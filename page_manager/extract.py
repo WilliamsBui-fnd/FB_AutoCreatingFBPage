@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import unicodedata
+from pathlib import Path
 
 _JSTR = r'"((?:[^"\\]|\\.)*)"'
 
@@ -143,6 +144,11 @@ def extract_page_info(src: str) -> dict:
 
 
 def read_clipboard() -> str:
+    """Đọc clipboard (macOS: pbpaste; Windows: Win32 API)."""
+    if sys.platform == "win32":
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from autocamp.osutil import read_clipboard as _read
+        return _read()
     return subprocess.run(
         ["pbpaste"], capture_output=True, env={"LANG": "en_US.UTF-8"}
     ).stdout.decode("utf-8", errors="replace")

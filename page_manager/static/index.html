@@ -117,8 +117,8 @@
 
       <div class="paste-box" id="pasteBox">
         <div class="dropzone" id="dropzone" tabindex="0">
-          Bấm vào đây rồi <b>Cmd+V</b> để dán mã nguồn trang<br>
-          <span class="hint">Trên trang Page: Cmd+Option+U → Cmd+A → Cmd+C</span>
+          Bấm vào đây rồi <b>Ctrl+V</b> (Mac: Cmd+V) để dán mã nguồn trang<br>
+          <span class="hint">Trên trang Page: Ctrl+U → Ctrl+A → Ctrl+C</span>
         </div>
         <div style="display:flex; gap:8px; align-items:center">
           <button type="button" id="btnClipboard">📋 Lấy thẳng từ clipboard</button>
@@ -273,8 +273,12 @@ function showError(msg) {
 function resetPasteState() {
   const dz = $("#dropzone");
   dz.classList.remove("done");
-  dz.innerHTML = 'Bấm vào đây rồi <b>Cmd+V</b> để dán mã nguồn trang<br>' +
-    '<span class="hint">Trên trang Page: Cmd+Option+U → Cmd+A → Cmd+C</span>';
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  dz.innerHTML = MAC
+    ? 'Bấm vào đây rồi <b>Cmd+V</b> để dán mã nguồn trang<br>' +
+      '<span class="hint">Trên trang Page: Cmd+Option+U → Cmd+A → Cmd+C</span>'
+    : 'Bấm vào đây rồi <b>Ctrl+V</b> để dán mã nguồn trang<br>' +
+      '<span class="hint">Trên trang Page: Ctrl+U → Ctrl+A → Ctrl+C</span>';
   $("#pasteStatus").textContent = "";
 }
 

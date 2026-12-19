@@ -278,7 +278,7 @@
       <div class="small muted">Dán link trang cá nhân. ID và tên tự đọc khi chạy.</div></div>
     <div class="row2">
       <div class="field"><label>Hạng mục mặc định</label><select id="sCat" class="sel"></select></div>
-      <div class="field"><label>Thư mục avatar</label><input type="text" id="sAvatar"></div>
+      <div class="field"><label>Thư mục avatar <span class="small muted" id="avatarCount"></span></label><input type="text" id="sAvatar"></div>
     </div>
     <div class="row2">
       <div class="field"><label>Pha 1: số profile tạo cùng lúc</label><input type="number" id="sConc" min="1" max="6"></div>
@@ -631,7 +631,10 @@ async function openSync(){
   $("#dlgTitle").textContent = "Đồng bộ từ Chrome chính";
   $("#dlgBody").innerHTML = `<div class="empty">Đang đọc cookie của các profile…</div>`; $("#dlgFoot").innerHTML = "";
   if(!dlg.open) dlg.showModal();
+  // Nếu đang chạy đăng nhập tuần tự → mở lại đúng màn đó (resume sau khi tải lại trang)
+  try { const ls = await api("/api/login_seq/state"); if(ls.running){ LSEQ.slug = null; LSEQ.headKey = null; return renderLoginSeqLoop(); } } catch(e){}
   let r; try { r = await api("/api/sync/report"); } catch(e){ $("#dlgBody").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  if(r.win){ return renderSyncWin(r); }
   const row = (x, checked, extra) => `<label class="prow" style="cursor:pointer"><input type="checkbox" class="syncCb" value="${esc(x.slug)}" ${checked?"checked":""} ${x.busy?"disabled":""}>
       <span class="nm"><b>${esc(x.name)}</b> <span class="small muted">· chính đăng nhập từ ${esc(x.main||"?")}${x.copy?` · bản chép từ ${esc(x.copy)}`:" · bản chép đã đăng xuất"}</span>
       ${x.main_session_only?`<div class="small muted">Bản chính đăng nhập kiểu "phiên tạm" (không ghi nhớ) — đồng bộ sẽ tự chuyển thành phiên lưu lâu</div>`:""}
@@ -645,14 +648,18 @@ async function openSync(){
               r.newer.map(x=>row(x, x.suggest)).join("") || `<div class="empty">Không có</div>`);
   if(r.both_out.length) html += sec(`⛔ Cả hai bản đều đăng xuất (${r.both_out.length})`, "đăng nhập ở Chrome hằng ngày rồi mở lại hộp này — hoặc đăng nhập thẳng trên bản chép", r.both_out.map(x=>info(x,true)).join(""));
   if(r.no_source.length) html += sec(`📦 Bản chính không còn trong Chrome hằng ngày (${r.no_source.length})`, "đăng nhập thẳng trên bản chép", r.no_source.map(x=>info(x,true)).join(""));
+  if(r.locked.length) html += sec(`🔒 Đang mở trong Chrome hằng ngày (${r.locked.length})`, "Windows khoá file cookie của profile đang mở → đóng mọi cửa sổ Chrome của profile đó (không cần thoát cả Chrome) rồi bấm Dò lại",
+              r.locked.map(x=>`<div class="prow"><span class="nm">${esc(x.name)} <span class="small muted">· ${x.copy?`bản chép đăng nhập từ ${esc(x.copy)}`:"bản chép đã đăng xuất"}</span>${x.failed_jobs.length?` <span class="small err">· job lỗi: ${x.failed_jobs.map(esc).join(", ")}</span>`:""}</span></div>`).join(""));
+  const newOk = r.new.filter(n=>!n.locked), newLocked = r.new.filter(n=>n.locked);
   html += `<div style="margin-top:12px">${r.new.length
-      ? `<label><input type="checkbox" id="syncImport" ${r.daily_running?"disabled":"checked"}> Chép ${r.new.length} profile mới: ${r.new.map(n=>esc(n.name)).join(", ")}</label>
-         ${r.daily_running?`<div class="small err">Chrome hằng ngày đang chạy — thoát hẳn (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:""}`
+      ? (newOk.length ? `<label><input type="checkbox" id="syncImport" ${r.import_needs_quit?"disabled":"checked"}> Chép ${newOk.length} profile mới: ${newOk.map(n=>esc(n.name)).join(", ")}</label>` : "")
+        + (newLocked.length ? `<div class="small muted">🔒 Chưa chép được ${newLocked.length} profile đang mở trong Chrome hằng ngày: ${newLocked.map(n=>esc(n.name)).join(", ")} — đóng cửa sổ của profile đó rồi Dò lại.</div>` : "")
+        + (r.import_needs_quit?`<div class="small err">Chrome hằng ngày đang chạy — thoát hẳn Chrome (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:"")
       : `<span class="small muted">Không có profile mới trong Chrome hằng ngày.</span>`}</div>
     <div style="margin-top:8px"><label><input type="checkbox" id="syncRetry" checked> Đồng bộ xong thì tự <b>Thử lại</b> các job lỗi "đã đăng xuất / checkpoint" của profile đó</label></div>
     <div class="small muted" style="margin-top:6px">Nick bật 2FA có thể bị Facebook huỷ phiên khi chép cookie sang trình duyệt khác → bấm "Mở bản chép" và đăng nhập thẳng.
       Nick bị checkpoint → xử lý ở Chrome chính trước. Mỗi profile: đóng Chrome bản chép → chép cookie từ bản chính (giữ 3 bản cookie cũ dự phòng) → kiểm tra đã đăng nhập.
-      Không cần thoát Chrome hằng ngày. Sau khi đồng bộ, đừng mở cùng một nick ở cả Chrome chính và tool cùng lúc.</div>
+      Không cần thoát Chrome hằng ngày${/Mac/.test(navigator.platform)?"":" (Windows: chỉ cần đóng cửa sổ của đúng profile cần đồng bộ)"}. Sau khi đồng bộ, đừng mở cùng một nick ở cả Chrome chính và tool cùng lúc.</div>
     <div id="syncLog" style="margin-top:10px"></div>`;
   $("#dlgBody").innerHTML = html;
   $("#dlgFoot").innerHTML = `<button class="b" onclick="openSync()">Dò lại</button><button class="b primary" id="syncGo">Đồng bộ các mục đã chọn</button>`;
@@ -673,6 +680,124 @@ async function runSync(){
   poll();
 }
 async function openCopy(slug){ try { await api("/api/profile/open", {slug}); toast("Đã mở bản chép — đăng nhập Facebook trong cửa sổ Chrome vừa mở, xong thì đóng cửa sổ đó"); } catch(e){ toast(e.message); } }
+
+// ---------- Windows: không chép phiên từ Chrome chính (cookie App-Bound) → đăng nhập thẳng trong bản chép
+function renderSyncWin(r){
+  $("#dlgTitle").textContent = "Đăng nhập Facebook cho bản chép (Windows)";
+  const sec = (title, note, body) => `<div style="margin:10px 0 4px"><b>${title}</b> <span class="small muted">${note}</span></div><div class="plist" style="max-height:240px">${body}</div>`;
+  const loginRow = (x) => `<label class="prow" style="cursor:pointer"><input type="checkbox" class="lseqCb" value="${esc(x.slug)}" ${x.busy?"disabled":"checked"} onchange="updateLseqCount()">
+      <span class="nm"><b>${esc(x.name)}</b>${x.had_import?` <span class="small muted">· đã chép hồ sơ từ Chrome chính, cần đăng nhập Facebook tại đây</span>`:""}${x.failed_jobs&&x.failed_jobs.length?` <span class="small err">· job lỗi: ${x.failed_jobs.map(esc).join(", ")}</span>`:""}${x.busy?` <span class="small muted">· đang chạy job</span>`:""}</span>
+      <button class="b sm primary" ${x.busy?"disabled":""} onclick="event.preventDefault(); loginCopy('${esc(x.slug)}')" title="Mở cửa sổ Chrome của bản chép để đăng nhập Facebook">Mở để đăng nhập</button>
+      <button class="b sm" onclick="event.preventDefault(); doneCopy('${esc(x.slug)}')" title="Đóng cửa sổ bản chép và kiểm tra lại trạng thái đăng nhập">Đóng & kiểm tra</button></label>`;
+  const okRow = (x) => `<div class="prow"><span class="nm">${esc(x.name)} <span class="small muted">· đăng nhập từ ${esc(x.copy||"?")}</span></span>
+      <button class="b sm" onclick="loginCopy('${esc(x.slug)}')">Mở lại</button></div>`;
+  let html = `<div class="card" style="background:var(--bg); margin:0 0 10px">
+      <div class="small">Trên Windows, Chrome mã hoá cookie kiểu <b>App-Bound</b> (khoá gắn với bản Chrome gốc) nên <b>không chép được phiên đăng nhập</b> từ Chrome hằng ngày sang bản chép của tool.
+      Cách dùng: bấm <b>Mở để đăng nhập</b> → đăng nhập Facebook (và xác thực nếu có) ngay trong cửa sổ Chrome vừa mở → bấm <b>Đóng & kiểm tra</b>. Phiên đó được lưu lại cho bản chép và các lần chạy sau.</div></div>`;
+  if(r.need_login.length) html += `<div style="margin:10px 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+      <button class="b primary" onclick="startLoginSeqSel()" title="Mở lần lượt từng nick ĐÃ TICK: đăng nhập xong thì ĐÓNG cửa sổ, tool tự mở nick kế tiếp">▶ Đăng nhập tuần tự <span id="lseqSelN">${r.need_login.length}</span> nick đã chọn</button>
+      <span class="small"><a href="#" onclick="event.preventDefault(); lseqSelectAll(true)">Chọn hết</a> · <a href="#" onclick="event.preventDefault(); lseqSelectAll(false)">Bỏ chọn</a></span>
+      <span class="small muted">— tick nick muốn làm; đăng nhập xong đóng cửa sổ là tự sang nick sau</span></div>`;
+  html += sec(`🔑 Bản chép CHƯA đăng nhập (${r.need_login.length})`, "tick nick muốn đăng nhập (mặc định tick hết), hoặc mở lẻ từng cái",
+              r.need_login.map(loginRow).join("") || `<div class="empty">Không có</div>`);
+  html += sec(`✅ Bản chép đã đăng nhập (${r.ok_count})`, "sẵn sàng tạo Page",
+              (r.ok||[]).length ? r.ok.map(okRow).join("") : `<div class="small muted" style="padding:4px 2px">${r.ok_count} profile đã đăng nhập</div>`);
+  const newOk = r.new.filter(n=>!n.locked), newLocked = r.new.filter(n=>n.locked);
+  if(r.new.length) html += `<div style="margin-top:12px">`
+      + (newOk.length ? `<label><input type="checkbox" id="syncImport" checked> Chép ${newOk.length} profile mới từ Chrome hằng ngày: ${newOk.map(n=>esc(n.name)).join(", ")} <span class="small muted">(chép xong vẫn phải đăng nhập Facebook tại đây)</span></label>` : "")
+      + (newLocked.length ? `<div class="small muted">🔒 ${newLocked.length} profile đang mở trong Chrome hằng ngày: ${newLocked.map(n=>esc(n.name)).join(", ")} — đóng cửa sổ của profile đó rồi Dò lại.</div>` : "")
+      + `</div>`;
+  $("#dlgBody").innerHTML = html;
+  $("#dlgFoot").innerHTML = `<button class="b" onclick="openSync()">Dò lại</button>${newOk.length?`<button class="b primary" id="syncGo">Chép ${newOk.length} profile mới</button>`:""}`;
+  if(newOk.length) $("#syncGo").onclick = runSyncWinImport;
+}
+async function loginCopy(slug){ try { await api("/api/profile/open", {slug}); toast("Đã mở Chrome bản chép — đăng nhập Facebook trong cửa sổ đó, xong bấm \"Đóng & kiểm tra\""); } catch(e){ toast(e.message); } }
+
+// ---------- Đăng nhập tuần tự (tạm thời, cho lần thiết lập đầu)
+let LSEQ = { slug: null, timer: null, headKey: null };
+const lseqStatusText = { pending:"chờ", logged:"✅ đã đăng nhập", not_logged:"⚠ chưa đăng nhập", skipped:"⏭ bỏ qua", busy:"đang chạy job" };
+function updateLseqCount(){ const n = document.querySelectorAll(".lseqCb:checked").length; const el = $("#lseqSelN"); if(el) el.textContent = n; }
+function lseqSelectAll(on){ document.querySelectorAll(".lseqCb:not(:disabled)").forEach(c=>c.checked=on); updateLseqCount(); }
+function startLoginSeqSel(){
+  const slugs = [...document.querySelectorAll(".lseqCb:checked")].map(c=>c.value);
+  if(!slugs.length) return toast("Chưa tick nick nào");
+  startLoginSeq(slugs);
+}
+async function startLoginSeq(slugs){
+  const body = (slugs && slugs.length) ? {slugs} : {};
+  try { await api("/api/login_seq/start", body); } catch(e){ return toast(e.message); }
+  LSEQ.slug = null; LSEQ.headKey = null; renderLoginSeqLoop();
+}
+function stopLseqTimer(){ if(LSEQ.timer){ clearTimeout(LSEQ.timer); LSEQ.timer = null; } }
+async function renderLoginSeqLoop(){
+  let st; try { st = await api("/api/login_seq/state"); } catch(e){ stopLseqTimer(); return; }
+  renderLoginSeq(st);
+  stopLseqTimer();
+  if(st.running && dlg.open) LSEQ.timer = setTimeout(renderLoginSeqLoop, 1500);
+}
+function lseqListHTML(st){
+  const cur = st.current;
+  return st.items.map(x=>`<div class="prow"><span class="nm">${x.slug===cur?.slug?"▶ <b>":""}${esc(x.name)}${x.slug===cur?.slug?"</b>":""}
+      ${x.has_pw?'<span class="small" style="color:#2a7">· đã lưu MK</span>':""}</span>
+      <span class="small ${x.status==='logged'?'':'muted'}" style="color:${x.status==='logged'?'#2a7':x.status==='not_logged'?'#c33':'var(--muted)'}">${lseqStatusText[x.status]||x.status}</span></div>`).join("");
+}
+function renderLoginSeq(st){
+  $("#dlgTitle").textContent = "Đăng nhập tuần tự từng nick";
+  const cur = st.current;
+  const curSlug = cur?.slug || null;
+  // Khoá phần đầu theo nick + trạng thái: chỉ dựng lại khi đổi nick → KHÔNG xoá chữ đang paste ở ô mật khẩu
+  const headKey = st.running ? ("run:" + curSlug) : "done";
+  if(headKey === LSEQ.headKey){
+    const le = $("#lseqList"); if(le) le.innerHTML = lseqListHTML(st);
+    const ce = $("#lseqCount"); if(ce) ce.textContent = `${st.done}/${st.total}`;
+    LSEQ.slug = curSlug; return;
+  }
+  LSEQ.headKey = headKey;
+  let head;
+  if(st.running && cur){
+    head = `<div class="card" style="background:var(--bg); margin:0 0 10px">
+        <div style="font-size:15px">Đang mở: <b>${esc(cur.name)}</b> <span class="small muted">(<span id="lseqCount">${st.done}/${st.total}</span>)</span></div>
+        <div class="small muted" style="margin:6px 0">Đăng nhập Facebook trong cửa sổ Chrome vừa mở. Xong xuôi thì <b>đóng cửa sổ Chrome đó</b> — tool sẽ tự mở nick kế tiếp. (Hoặc bấm "Nick kế tiếp" bên dưới.)</div>
+        <div style="display:flex; gap:6px; align-items:center; margin-top:8px">
+          <input type="text" id="lpw" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${cur.has_pw?'(đã có — gõ để thay)':'paste mật khẩu nick này (tuỳ chọn)'}" style="flex:1; min-width:0">
+          <button class="b sm" onclick="saveLoginPw()">Lưu mật khẩu</button>
+        </div>
+        <div class="small muted" style="margin-top:4px">Mật khẩu lưu vào Credential Manager của Windows để dùng khi FB đòi nhập lại; không bắt buộc, không ghi ra log.</div>
+        <div style="display:flex; gap:6px; margin-top:10px">
+          <button class="b sm primary" onclick="lseqCmd('next')">Nick kế tiếp ▶</button>
+          <button class="b sm" onclick="lseqCmd('skip')">Bỏ qua nick này</button>
+          <button class="b sm" onclick="lseqCmd('stop')">Dừng</button>
+        </div></div>`;
+  } else {
+    const n = st.items.filter(x=>x.status==='logged').length;
+    head = `<div class="card" style="background:var(--bg); margin:0 0 10px">
+        <div><b>Xong.</b> Đã đăng nhập ${n}/${st.total} nick.</div>
+        <div style="margin-top:8px"><button class="b sm primary" onclick="openSync()">Về hộp đồng bộ</button>
+          <button class="b sm" onclick="startLoginSeq()">Chạy lại các nick chưa xong</button></div></div>`;
+  }
+  $("#dlgBody").innerHTML = head + `<div id="lseqList" class="plist" style="max-height:300px">${lseqListHTML(st)}</div>`;
+  $("#dlgFoot").innerHTML = `<button class="b" onclick="openSync()">Đóng</button>`;
+  LSEQ.slug = curSlug;
+}
+async function saveLoginPw(){
+  const el = $("#lpw"); const pw = el ? el.value : ""; const slug = LSEQ.slug;
+  if(!slug) return; if(!pw) return toast("Chưa nhập mật khẩu");
+  try { await api("/api/passwords", {set: {[slug]: pw}}); el.value = ""; toast("Đã lưu mật khẩu vào Credential Manager"); }
+  catch(e){ toast(e.message); }
+}
+async function lseqCmd(cmd){
+  try { await api("/api/login_seq/"+cmd, {}); } catch(e){ return toast(e.message); }
+  if(cmd==="stop") toast("Đã dừng"); renderLoginSeqLoop();
+}
+async function doneCopy(slug){ try { await api("/api/profile/close", {slug}); } catch(e){} toast("Đã đóng bản chép — đang kiểm tra lại"); openSync(); }
+async function runSyncWinImport(){
+  try { await api("/api/sync/run", {slugs: [], import_new: true, retry: false}); } catch(e){ return toast(e.message); }
+  const go = $("#syncGo"); if(go){ go.disabled = true; go.textContent = "Đang chép…"; }
+  const poll = async () => { const p = await api("/api/sync/progress");
+    if(p.running) return setTimeout(poll, 1000);
+    toast("Chép xong — đăng nhập Facebook cho các profile mới"); loadProfiles(); openSync(); };
+  poll();
+}
 $("#btnSync").onclick = openSync;
 
 // ---------- hàng chờ
@@ -834,7 +959,7 @@ $("#viaAdd").onclick = () => { const v = readVias(true); v.push({url:"",id:"",na
   const ins = $("#viaList").querySelectorAll("input"); ins[ins.length-1].placeholder = "https://www.facebook.com/..."; ins[ins.length-1].focus(); };
 function loadSettingsForm(s){
   renderVias(s.vias); fillCatSelect("#sCat", s, s.category); fillCatSelect("#cat", s, s.category);
-  $("#sCats").value=(s.categories||[]).join("\n"); $("#catCount").textContent=`(${(s.categories||[]).length} hạng mục)`; $("#sAvatar").value=s.avatar_dir; $("#sConc").value=s.concurrency;
+  $("#sCats").value=(s.categories||[]).join("\n"); $("#catCount").textContent=`(${(s.categories||[]).length} hạng mục)`; $("#sAvatar").value=s.avatar_dir; const ac=$("#avatarCount"); if(ac) ac.textContent = s.avatar_count!=null ? `— tool đọc được ${s.avatar_count} ảnh` : ""; $("#sConc").value=s.concurrency;
   $("#sPrefetch").value=s.prefetch; $("#sMaxWin").value=s.max_windows; $("#sMinRam").value=s.min_free_ram;
   $("#sStartMin").value=s.start_delay_min; $("#sStartMax").value=s.start_delay_max;
   $("#sStepMin").value=s.step_delay_min; $("#sStepMax").value=s.step_delay_max;

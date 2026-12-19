@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE.parent))
 
 from autocamp import ix, profiles  # noqa: E402
 from page_factory import db  # noqa: E402
-from page_factory.runner import RUNNER, SHOTS, KEYCHAIN_SERVICE  # noqa: E402
+from page_factory.runner import RUNNER, SHOTS, KEYCHAIN_SERVICE, IMG_EXT  # noqa: E402
 
 INDEX_HTML = HERE / "static" / "index.html"
 HOST = "127.0.0.1"
@@ -70,7 +70,7 @@ def profile_list() -> list:
 
 
 def password_list() -> dict:
-    """Danh sách nick + đã có mật khẩu trong Keychain chưa. KHÔNG trả về giá trị mật khẩu."""
+    """Danh sách nick + đã có mật khẩu trong Keychain / Credential Manager chưa. KHÔNG trả về giá trị mật khẩu."""
     try:
         import keyring
     except Exception as e:
@@ -139,6 +139,15 @@ def cooldown_conflicts(items: list, days: int) -> list:
     return out
 
 
+def _avatar_count(avatar_dir) -> int:
+    """Số ảnh avatar tool thật sự đọc được (qua resolve_dir — chịu lệch NFC/NFD của tên thư mục)."""
+    try:
+        d = profiles.osutil.resolve_dir(avatar_dir or "")
+        return len([p for p in d.glob("*") if p.suffix.lower() in IMG_EXT]) if d.is_dir() else 0
+    except Exception:
+        return 0
+
+
 def state() -> dict:
     grants = db.all_grants()
     jobs = db.list_jobs()
@@ -148,7 +157,9 @@ def state() -> dict:
     waiting_ids = set(st["waiting"])
     for j in jobs:
         j["can_focus"] = j["id"] in waiting_ids
-    return {"jobs": jobs, "runner": st, "settings": db.get_settings()}
+    settings = dict(db.get_settings())
+    settings["avatar_count"] = _avatar_count(settings.get("avatar_dir"))
+    return {"jobs": jobs, "runner": st, "settings": settings}
 
 
 
@@ -166,7 +177,7 @@ def _failed_logged_out(slug: str) -> list:
 def sync_report() -> dict:
     rep = profiles.cookie_report()
     busy = {j["slug"] for j in list(RUNNER.active.values())}
-    for key in ("sync", "newer", "both_out", "no_source"):
+    for key in ("sync", "newer", "both_out", "no_source", "locked", "need_login"):
         for r in rep[key]:
             r["failed_jobs"] = [j["page_name"] for j in _failed_logged_out(r["slug"])]
             r["busy"] = r["slug"] in busy
@@ -174,6 +185,9 @@ def sync_report() -> dict:
     for r in rep["newer"]:
         r["suggest"] = bool(r["failed_jobs"])
     rep["daily_running"] = profiles.daily_chrome_running()
+    rep["import_needs_quit"] = profiles.import_needs_quit()
+    rep["win"] = bool(getattr(profiles.osutil, "IS_WIN", False))
+    rep["ok_count"] = len(rep.get("ok", []))
     rep.pop("ok", None)
     return rep
 
@@ -204,7 +218,10 @@ def _sync_worker(slugs: list, do_import: bool, retry: bool):
             try:
                 new = profiles.import_new()
                 for n in new:
-                    log(f"✅ Chép profile mới: {n['name']} → {n['slug']} (cổng {n['port']})")
+                    if n.get("locked"):
+                        log(f"🔒 Bỏ qua {n['name']} ({n['source']}): đang mở trong Chrome hằng ngày — đóng cửa sổ profile đó rồi chép lại")
+                    else:
+                        log(f"✅ Chép profile mới: {n['name']} → {n['slug']} (cổng {n['port']})")
                 if not new:
                     log("Không có profile mới để chép")
             except Exception as e:
@@ -213,6 +230,112 @@ def _sync_worker(slugs: list, do_import: bool, retry: bool):
     finally:
         SYNC["running"] = False
         SYNC["done"] = time.strftime("%H:%M:%S")
+
+
+# ---------------------------------------------------------------- ĐĂNG NHẬP TUẦN TỰ (tạm thời, cho lần thiết lập đầu trên Windows)
+# Mở lần lượt từng bản chép → người đăng nhập đăng nhập Facebook trong cửa sổ → ĐÓNG cửa sổ → tool mở nick kế tiếp.
+# Ô mật khẩu mỗi nick: người dùng tự paste → lưu vào Credential Manager (/api/passwords), KHÔNG tự nhập hộ.
+LOGIN = {"running": False, "queue": [], "idx": 0, "current": None, "results": {}, "cmd": None, "started_at": None}
+_LOGIN_LOCK = threading.Lock()
+
+
+def _login_candidates() -> list:
+    """Các bản chép Chrome chưa đăng nhập (need_login), theo thứ tự sổ đăng ký."""
+    rep = profiles.cookie_report()
+    return [r["slug"] for r in rep.get("need_login", [])]
+
+
+def _login_names() -> dict:
+    return {s: str(v["name"]).split("|")[0].strip() for s, v in all_profiles().items()}
+
+
+def _login_worker():
+    names = _login_names()
+    try:
+        while True:
+            with _LOGIN_LOCK:
+                if LOGIN["cmd"] == "stop" or LOGIN["idx"] >= len(LOGIN["queue"]):
+                    break
+                slug = LOGIN["queue"][LOGIN["idx"]]
+                LOGIN["current"] = slug
+                LOGIN["cmd"] = None
+            # bỏ qua nick đang chạy job trong tool
+            if any(j["slug"] == slug for j in list(RUNNER.active.values())):
+                LOGIN["results"][slug] = "busy"
+                with _LOGIN_LOCK:
+                    LOGIN["idx"] += 1
+                continue
+            try:
+                profiles.ensure_running(slug, url="https://www.facebook.com/")
+            except Exception as e:
+                LOGIN["results"][slug] = f"lỗi mở: {e}"
+                with _LOGIN_LOCK:
+                    LOGIN["idx"] += 1
+                continue
+            # chờ người đăng nhập đóng cửa sổ (hoặc bấm nút điều khiển)
+            disposition = "closed"
+            while True:
+                cmd = LOGIN["cmd"]
+                if cmd in ("next", "skip", "stop"):
+                    with _LOGIN_LOCK:
+                        LOGIN["cmd"] = None if cmd != "stop" else "stop"
+                    try:
+                        profiles.close(slug)
+                    except Exception:
+                        pass
+                    disposition = cmd
+                    break
+                if not profiles.chrome_pids(slug):     # người đăng nhập đã đóng cửa sổ
+                    break
+                time.sleep(1)
+            time.sleep(1.2)   # chờ Chrome ghi cookie xuống đĩa
+            if disposition == "skip":
+                LOGIN["results"][slug] = "skipped"
+            else:
+                try:
+                    s = profiles.fb_session(profiles.ROOT / slug / "Default", is_copy=True)
+                    LOGIN["results"][slug] = "logged" if (s and s["logged"]) else "not_logged"
+                except Exception:
+                    LOGIN["results"][slug] = "not_logged"
+            with _LOGIN_LOCK:
+                LOGIN["idx"] += 1
+                if LOGIN["cmd"] == "stop":
+                    break
+    finally:
+        LOGIN["running"] = False
+        LOGIN["current"] = None
+
+
+def login_seq_state() -> dict:
+    names = _login_names()
+    try:
+        import keyring
+        has = lambda s: bool(keyring.get_password(KEYCHAIN_SERVICE, s))  # noqa: E731
+    except Exception:
+        has = lambda s: False  # noqa: E731
+    q = LOGIN["queue"]
+    items = [{"slug": s, "name": names.get(s, s), "status": LOGIN["results"].get(s, "pending"),
+              "has_pw": has(s)} for s in q]
+    cur = LOGIN["current"]
+    done = sum(1 for s in q if LOGIN["results"].get(s) in ("logged", "skipped", "not_logged", "busy") or s in LOGIN["results"])
+    return {"running": LOGIN["running"], "total": len(q), "idx": LOGIN["idx"], "done": done,
+            "current": {"slug": cur, "name": names.get(cur, cur), "has_pw": has(cur)} if cur else None,
+            "items": items, "win": bool(getattr(profiles.osutil, "IS_WIN", False))}
+
+
+def start_login_seq(slugs: list) -> dict:
+    with _LOGIN_LOCK:
+        if LOGIN["running"]:
+            raise ValueError("Đang chạy đăng nhập tuần tự.")
+        reg = profiles.load()
+        q = [s for s in (slugs or _login_candidates()) if s in reg]
+        if not q:
+            raise ValueError("Không có nick nào cần đăng nhập.")
+        LOGIN.update(running=True, queue=q, idx=0, current=None, results={}, cmd=None,
+                     started_at=time.strftime("%H:%M:%S"))
+    threading.Thread(target=_login_worker, daemon=True).start()
+    return login_seq_state()
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "PageFactory/1.0"
@@ -270,6 +393,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(sync_report())
         if path == "/api/sync/progress":
             return self._json(SYNC)
+        if path == "/api/login_seq/state":
+            return self._json(login_seq_state())
         m = EVENTS_RE.match(path)
         if m:
             return self._json(db.events(int(m.group(1))))
@@ -333,6 +458,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(409, "Profile đang chạy job trong tool.")
                 profiles.ensure_running(slug, url="https://www.facebook.com/")
                 return self._json({"ok": True})
+            if path == "/api/profile/close":
+                slug = str(data.get("slug") or "")
+                if ix.is_ix(slug):
+                    return self._error(400, "Hồ sơ ix đóng trong ixBrowser.")
+                if any(j["slug"] == slug for j in list(RUNNER.active.values())):
+                    return self._error(409, "Profile đang chạy job trong tool.")
+                try:
+                    profiles.close(slug)
+                except profiles.ProfileError as e:
+                    return self._error(400, str(e))
+                return self._json({"ok": True})
             if path == "/api/sync/run":
                 if SYNC["running"]:
                     return self._error(409, "Đang đồng bộ, chờ lượt trước xong.")
@@ -343,6 +479,16 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=_sync_worker, daemon=True,
                                  args=(slugs, bool(data.get("import_new")), bool(data.get("retry", True)))).start()
                 return self._json({"ok": True})
+            if path == "/api/login_seq/start":
+                try:
+                    return self._json(start_login_seq([str(x) for x in (data.get("slugs") or [])]))
+                except ValueError as e:
+                    return self._error(409, str(e))
+            if path in ("/api/login_seq/next", "/api/login_seq/skip", "/api/login_seq/stop"):
+                if not LOGIN["running"]:
+                    return self._error(409, "Chưa chạy đăng nhập tuần tự.")
+                LOGIN["cmd"] = path.rsplit("/", 1)[1]   # next | skip | stop
+                return self._json(login_seq_state())
             if path == "/api/settings":
                 return self._json(db.save_settings(data))
             if path == "/api/passwords":
@@ -409,7 +555,22 @@ def _free_port(start):
     raise RuntimeError("Không tìm được cổng trống.")
 
 
+def _redirect_log():
+    """--log <file>: ghi stdout/stderr vào file UTF-8 (chạy nền bằng pythonw trên Windows không có cửa sổ)."""
+    if "--log" not in sys.argv:
+        return
+    i = sys.argv.index("--log")
+    if i + 1 >= len(sys.argv):
+        return
+    path = Path(sys.argv[i + 1])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr = f
+    print(f"===== {time.strftime('%Y-%m-%d %H:%M:%S')} bật tool =====", flush=True)
+
+
 def main():
+    _redirect_log()
     open_browser = "--no-browser" not in sys.argv
     existing = _running_instance(DEFAULT_PORT)
     if existing:

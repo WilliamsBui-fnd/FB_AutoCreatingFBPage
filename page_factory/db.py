@@ -103,7 +103,7 @@ DEFAULT_SETTINGS = {
     ],
     "category": RANDOM_CATEGORY,   # mặc định ở ô Hạng mục: Ngẫu nhiên hoặc 1 hạng mục cố định
     "categories": CATEGORIES,       # danh sách để chọn / bốc ngẫu nhiên
-    "avatar_dir": "/Users/mac/Desktop/Thần tài 2026",
+    "avatar_dir": str(Path.home() / "Desktop" / "Thần tài 2026"),
     # Người dùng chốt 2026-11-09: chạy TUẦN TỰ — mỗi lúc chỉ 1 profile, xong/lỗi là đóng rồi sang profile tiếp.
     "concurrency": 1,        # pha 1: số profile tạo Page cùng lúc
     "prefetch": 0,           # pha 2: số nick chuẩn bị sẵn tới hộp mật khẩu, ngoài nick đang chờ bạn

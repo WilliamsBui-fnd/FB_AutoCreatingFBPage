@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import random
-import re
-import subprocess
 import sys
 import threading
 import time
@@ -22,22 +20,18 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "page_manager"))
 
-from autocamp import ix, profiles  # noqa: E402
+from autocamp import ix, osutil, profiles  # noqa: E402
 from page_factory import auto_pw, db, fb  # noqa: E402
 
 SHOTS = ROOT / "data" / "page_factory_shots"
-KEYCHAIN_SERVICE = "autocampset-fb"   # Keychain: service này, account = slug profile
+# Kho mật khẩu hệ điều hành (macOS: Keychain; Windows: Credential Manager) — service này, account = slug profile
+KEYCHAIN_SERVICE = "autocampset-fb"
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def free_ram_pct() -> int | None:
-    """% RAM trống theo macOS (memory_pressure)."""
-    try:
-        out = subprocess.run(["memory_pressure"], capture_output=True, text=True, timeout=10).stdout
-        m = re.search(r"free percentage:\s*(\d+)%", out)
-        return int(m.group(1)) if m else None
-    except Exception:
-        return None
+    """% RAM trống (macOS: memory_pressure; Windows: RAM khả dụng)."""
+    return osutil.free_ram_pct()
 
 
 class CreateFailed(Exception):
@@ -190,7 +184,7 @@ class Runner:
             return None
 
     def _pick_avatar(self, avatar_dir):
-        d = Path(avatar_dir).expanduser()
+        d = osutil.resolve_dir(avatar_dir)   # chịu lệch chuẩn hoá Unicode (NFC/NFD) của tên thư mục tiếng Việt
         imgs = sorted(p for p in d.glob("*") if p.suffix.lower() in IMG_EXT) if d.is_dir() else []
         if not imgs:
             return None
@@ -370,7 +364,7 @@ class Runner:
     # ------------------------------------------------------------ xác nhận mật khẩu
     @staticmethod
     def _password_for(slug):
-        """Mật khẩu nick từ Keychain macOS. Không có / lỗi → None (về xác nhận tay)."""
+        """Mật khẩu nick từ Keychain macOS / Windows Credential Manager. Không có / lỗi → None (về xác nhận tay)."""
         try:
             import keyring
             return keyring.get_password(KEYCHAIN_SERVICE, slug) or None
@@ -441,11 +435,12 @@ class Runner:
         self.focused = job_id
         await page.bring_to_front()
         pids = ([ix.pid_of(j["slug"])] if ix.pid_of(j["slug"]) else []) if ix.is_ix(j["slug"]) \
-            else profiles.chrome_pids(j["slug"])
+            else profiles.chrome_pids(j["slug"], main_only=osutil.IS_WIN)
         if pids:
-            subprocess.run(["osascript", "-e",
-                            f'tell application "System Events" to set frontmost of (first process whose unix id '
-                            f'is {min(pids)}) to true'], capture_output=True, timeout=5)
+            try:
+                osutil.bring_to_front(min(pids))
+            except Exception:
+                pass
         try:
             await page.locator('input[type="password"]').first.focus()
         except Exception:
