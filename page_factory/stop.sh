@@ -3,7 +3,7 @@
 # Chỉ tắt đúng tiến trình đang giữ cổng 8791 (không dùng pkill -f: dễ diệt nhầm tiến trình khác có cùng chuỗi lệnh).
 PORT=8791
 URL="http://127.0.0.1:$PORT/"
-UIDIR="/Users/mac/Documents/AutoCampSetV2/data/ui_chrome"
+UIDIR="$(cd "$(dirname "$0")/.." && pwd)/data/ui_chrome"
 
 # Đóng cửa sổ Chrome RIÊNG đang hiển thị giao diện tool (do launch.sh mở với --user-data-dir=$UIDIR).
 # Chỉ nhắm đúng thư mục ui_chrome nên KHÔNG đụng Chrome hằng ngày hay các bản chép profile.

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import random
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -28,6 +29,7 @@ from page_factory import auto_pw, db, fb  # noqa: E402
 SHOTS = ROOT / "data" / "page_factory_shots"
 KEYCHAIN_SERVICE = "autocampset-fb"   # Keychain: service này, account = slug profile
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp")
+MIN_FREE_DISK_BYTES = 2 * 1024**3
 
 
 def free_ram_pct() -> int | None:
@@ -101,6 +103,14 @@ class Runner:
     async def _can_open(self, st) -> bool:
         if len(self.active) >= st["max_windows"]:
             self.hold_reason = f"Đã mở đủ {st['max_windows']} Chrome — chờ bớt"
+            return False
+        free_disk = shutil.disk_usage(ROOT).free
+        if free_disk < MIN_FREE_DISK_BYTES:
+            free_gb = free_disk / 1024**3
+            reason = f"Dừng tự chạy: ổ đĩa còn {free_gb:.2f} GB (cần ≥ 2 GB). Dọn dung lượng rồi bật lại."
+            self.create_on = False
+            self.grant_sources.clear()
+            self.create_stop = self.hold_reason = self.last_error = reason
             return False
         ram = await self._ram_pct()
         if ram is not None and ram < st["min_free_ram"]:
@@ -459,12 +469,16 @@ class Runner:
         page = j["page"]
         self.focused = job_id
         await page.bring_to_front()
-        pids = ([ix.pid_of(j["slug"])] if ix.pid_of(j["slug"]) else []) if ix.is_ix(j["slug"]) \
-            else profiles.chrome_pids(j["slug"])
-        if pids:
-            subprocess.run(["osascript", "-e",
-                            f'tell application "System Events" to set frontmost of (first process whose unix id '
-                            f'is {min(pids)}) to true'], capture_output=True, timeout=5)
+        try:
+            pids = ([ix.pid_of(j["slug"])] if ix.pid_of(j["slug"]) else []) if ix.is_ix(j["slug"]) \
+                else profiles.chrome_pids(j["slug"])
+            if pids:
+                subprocess.run(["osascript", "-e",
+                                f'tell application "System Events" to set frontmost of (first process whose unix id '
+                                f'is {min(pids)}) to true'], capture_output=True, timeout=5)
+        except Exception:
+            # Playwright already brought the tab forward; macOS focus control is best effort.
+            pass
         try:
             await page.locator('input[type="password"]').first.focus()
         except Exception:

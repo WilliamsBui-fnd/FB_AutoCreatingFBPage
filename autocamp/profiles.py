@@ -41,7 +41,9 @@ from pathlib import Path
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 SRC = Path.home() / "Library/Application Support/Google/Chrome"
-ROOT = Path(os.environ.get("AUTOCAMPSET_PROFILES", "/Users/mac/Documents/AutoCampSet/chrome_profiles"))
+_DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "data" / "chrome_profiles"
+ROOT = Path(os.environ.get("AUTOCAMPSET_PROFILES",
+            str(_DEFAULT_ROOT) if _DEFAULT_ROOT.exists() else "/Users/mac/Documents/AutoCampSet/chrome_profiles"))
 REGISTRY = ROOT / "profiles.json"
 PORT_BASE = 9301
 ADS_URL = "https://adsmanager.facebook.com/adsmanager/manage/campaigns"

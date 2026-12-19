@@ -6,7 +6,6 @@ Kết quả: "ok" | "no_reauth" | "wrong_pw" | "blocked" | "fail".
 
 from __future__ import annotations
 
-import random
 import re
 
 from playwright.async_api import Page, TimeoutError as PWTimeout
@@ -21,11 +20,6 @@ CONTINUE = re.compile(
 )
 
 
-async def _type_human(locator, text: str) -> None:
-    for ch in text:
-        await locator.type(ch, delay=random.randint(45, 120))
-
-
 async def confirm_reauth(page: Page, password: str) -> str:
     try:
         pwd = page.locator(PWD_SEL).last
@@ -37,8 +31,11 @@ async def confirm_reauth(page: Page, password: str) -> str:
         if await page.locator(PWD_SEL).count() == 0:
             return "no_reauth"
 
-        await pwd.click()
-        await _type_human(pwd, password)
+        # Fill the input in one operation. Key-by-key typing can be lost or
+        # throttled by Facebook's re-auth dialog, leaving it looking untouched.
+        await pwd.fill(password)
+        if await pwd.input_value() != password:
+            return "fail"
 
         dialog = page.locator('div[role="dialog"]').filter(
             has=page.locator('input[type="password"]')

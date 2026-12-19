@@ -1,8 +1,8 @@
 #!/bin/bash
 # Bật tool Tạo Page chạy nền (không cần cửa sổ Terminal) rồi mở trình duyệt.
 # Biểu tượng "Tạo Page" trên Desktop gọi script này. Đang chạy sẵn → chỉ mở lại trình duyệt.
-ROOT="/Users/mac/Documents/AutoCampSetV2"
-PY="/Users/mac/Documents/AutoCampSet/.venv/bin/python"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PY="$ROOT/.venv/bin/python"
 URL="http://127.0.0.1:8791/"
 LOG="$ROOT/data/page_factory.log"
 
