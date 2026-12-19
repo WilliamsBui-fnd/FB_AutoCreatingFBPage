@@ -635,6 +635,10 @@ async function openSync(){
   // Nếu đang chạy đăng nhập tuần tự → mở lại đúng màn đó (resume sau khi tải lại trang)
   try { const ls = await api("/api/login_seq/state"); if(ls.running){ LSEQ.slug = null; LSEQ.headKey = null; return renderLoginSeqLoop(); } } catch(e){}
   let r; try { r = await api("/api/sync/report"); } catch(e){ $("#dlgBody").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  if((r.renamed||[]).length){   // tên đổi trong Chrome hằng ngày → tool đã tự cập nhật
+    toast(`Đã cập nhật tên ${r.renamed.length} profile theo Chrome hằng ngày`);
+    loadProfiles();
+  }
   if(r.win){ return renderSyncWin(r); }
   const row = (x, checked, extra) => `<label class="prow" style="cursor:pointer"><input type="checkbox" class="syncCb" value="${esc(x.slug)}" ${checked?"checked":""} ${x.busy?"disabled":""}>
       <span class="nm"><b>${esc(x.name)}</b> <span class="small muted">· chính đăng nhập từ ${esc(x.main||"?")}${x.copy?` · bản chép từ ${esc(x.copy)}`:" · bản chép đã đăng xuất"}</span>

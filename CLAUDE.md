@@ -33,7 +33,10 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   được chép sang `/Users/mac/Documents/AutoCampSet/chrome_profiles/<slug>/Default` (bỏ cache), sổ `profiles.json` ghi
   slug → tên hiển thị, profile gốc, **cổng CDP cố định** (từ 9301). Worker/session khác: `ensure_running("TK 36")` → URL CDP
   → `connect_over_cdp` (tự mở Chrome nếu chưa chạy; nhận tên hiển thị, slug hoặc "Profile 11").
-  Lệnh: `python -m autocamp.profiles list | import --all | import "<tên>" | open <tên> | close <tên> | delete <tên>`.
+  Lệnh: `python -m autocamp.profiles list | import --all | import "<tên>" | open <tên> | close <tên> | delete <tên> | names`.
+  ĐỔI TÊN profile trong Chrome hằng ngày (2026-12-19): `profiles.sync_names()` đọc tên mới theo `source` → cập nhật
+  `profiles.json` + Local State của bản chép (bỏ qua nếu bản chép đang mở) + `jobs.profile_name` (`db.rename_profile`);
+  SLUG GIỮ NGUYÊN. Tự chạy khi tải danh sách profile (tối đa 1 lần/10 giây) và khi mở hộp Đồng bộ; CLI `names`.
   `import` đòi thoát hẳn Chrome hằng ngày. Bản chép tách khỏi bản gốc (đăng nhập lại ở bên này không ảnh hưởng bên kia).
   XOÁ profile (`profiles.delete` / nút ✕ đỏ trên mỗi dòng Chrome ở tab Chọn profile / `POST /api/profile/delete`, 2026-11-18):
   bỏ khỏi sổ + xoá thư mục bản chép trong ROOT, KHÔNG đụng Chrome hằng ngày; đang mở cửa sổ Chrome hoặc đang chạy job →

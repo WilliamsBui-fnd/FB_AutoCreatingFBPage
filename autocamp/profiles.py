@@ -245,6 +245,49 @@ def source_profiles() -> dict[str, dict]:
     return {k: v for k, v in cache.items() if (SRC / k).is_dir()}
 
 
+def _set_copy_name(slug: str, name: str) -> bool:
+    """Đổi tên hiển thị trong Local State của bản chép (tên trên cửa sổ / avatar Chrome bản chép).
+    Chrome bản chép đang mở thì bỏ qua — Chrome ghi đè Local State khi thoát; lần đồng bộ sau sẽ sửa."""
+    ls_path = ROOT / slug / "Local State"
+    if not ls_path.exists() or chrome_pids(slug):
+        return False
+    try:
+        ls = json.loads(ls_path.read_text(encoding="utf-8"))
+        entry = ls.setdefault("profile", {}).setdefault("info_cache", {}).setdefault("Default", {})
+        if entry.get("name") == name:
+            return True
+        entry["name"] = name
+        entry["is_using_default_name"] = False
+        tmp = ls_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(ls), encoding="utf-8")
+        tmp.replace(ls_path)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def sync_names(reg: dict | None = None) -> list:
+    """Tên profile đã đổi trong Chrome hằng ngày → cập nhật sổ profiles.json + tên trong bản chép.
+    Slug (tên thư mục, khoá job trong DB) GIỮ NGUYÊN. Trả về [{slug, old, new}] các profile vừa đổi tên.
+    Profile không còn trong Chrome hằng ngày (đã xoá bên đó) → giữ tên cũ."""
+    try:
+        src = source_profiles()
+    except (OSError, ValueError):   # Chrome đang ghi Local State dở → lần sau
+        return []
+    reg = load() if reg is None else reg
+    changed = []
+    for slug, v in reg.items():
+        new = (src.get(v.get("source") or "") or {}).get("name")
+        if new and new != v.get("name"):
+            changed.append({"slug": slug, "old": v.get("name"), "new": new})
+            v["name"] = new
+    if changed:
+        save(reg)
+        for c in changed:
+            _set_copy_name(c["slug"], c["new"])
+    return changed
+
+
 def _write_local_state(dest: Path, src_dir: str) -> None:
     # Giữ nguyên os_crypt (khoá giải mã cookie: Windows = DPAPI / App-Bound, gắn với user Windows + chrome.exe)
     ls = json.loads((SRC / "Local State").read_text(encoding="utf-8"))
@@ -553,6 +596,13 @@ def _cmd_import(a):
         print(f"[{i}/{len(todo)}] {'đã có ' if done else 'chép  '} {k:12} → {slug:24} cổng {reg[slug]['port']}  ({name.split('|')[0]})")
 
 
+def _cmd_names(a):
+    ch = sync_names()
+    for c in ch:
+        print(f"{c['slug']:24} {c['old']}  →  {c['new']}")
+    print(f"Đã đồng bộ tên {len(ch)} profile từ Chrome hằng ngày." if ch else "Tên profile đã khớp Chrome hằng ngày.")
+
+
 def _cmd_open(a):
     try:
         print(ensure_running(a.name, url=a.url))
@@ -605,6 +655,7 @@ def main():
     p = sub.add_parser("close"); p.add_argument("name"); p.set_defaults(f=_cmd_close)
     p = sub.add_parser("delete"); p.add_argument("name"); p.set_defaults(f=_cmd_delete)
     p = sub.add_parser("sync"); p.add_argument("name", nargs="?"); p.set_defaults(f=_cmd_sync)
+    sub.add_parser("names").set_defaults(f=_cmd_names)
     a = ap.parse_args()
     if a.cmd == "import" and not (a.all or a.name):
         ap.error("import cần tên profile hoặc --all")

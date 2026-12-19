@@ -34,8 +34,28 @@ SHOT_RE = re.compile(r"^/api/shots/([\w.-]+\.png)$")
 EVENTS_RE = re.compile(r"^/api/jobs/(\d+)/events$")
 
 
+_NAMES = {"ts": 0.0}
+
+
+def sync_profile_names(force: bool = False) -> list:
+    """Tên profile đổi trong Chrome hằng ngày → sổ profile + bản chép + tên trên các job (tối đa 1 lần / 10 giây)."""
+    if not force and time.time() - _NAMES["ts"] < 10:
+        return []
+    _NAMES["ts"] = time.time()
+    try:
+        changed = profiles.sync_names()
+    except Exception as e:
+        print("Không đồng bộ được tên profile:", e, flush=True)
+        return []
+    for c in changed:
+        n = db.rename_profile(c["slug"], c["new"])
+        print(f"Đổi tên profile {c['slug']}: {c['old']} → {c['new']} ({n} job)", flush=True)
+    return changed
+
+
 def all_profiles() -> dict:
     """slug → {name, port, source}: profile Chrome (autocamp.profiles) + profile ixBrowser đã capture (autocamp.ix)."""
+    sync_profile_names()
     reg = {s: {"name": v["name"], "port": v["port"], "source": "chrome"} for s, v in profiles.load().items()}
     try:
         for p in ix.list_profiles():
@@ -175,7 +195,9 @@ def _failed_logged_out(slug: str) -> list:
 
 
 def sync_report() -> dict:
+    renamed = sync_profile_names(force=True)
     rep = profiles.cookie_report()
+    rep["renamed"] = renamed
     busy = {j["slug"] for j in list(RUNNER.active.values())}
     for key in ("sync", "newer", "both_out", "no_source", "locked", "need_login"):
         for r in rep[key]:

@@ -370,6 +370,13 @@ def retry(job_id: int) -> None:
         c.execute("INSERT INTO events(job_id, ts, msg) VALUES(?, ?, ?)", (job_id, _now(), "Đưa lại vào hàng chờ"))
 
 
+def rename_profile(slug: str, name: str) -> int:
+    """Profile đổi tên trong Chrome → đổi tên hiển thị trên mọi job của profile đó (khoá vẫn là slug)."""
+    with db() as c:
+        return c.execute("UPDATE jobs SET profile_name = ? WHERE profile_slug = ? AND profile_name != ?",
+                         (name, slug, name)).rowcount
+
+
 def skip_grant(job_id: int) -> bool:
     """Bỏ 1 Page khỏi hàng chờ pha 2 (vd. đã mời tay): chuyển 'ready_grant' → 'done', GIỮ Page trong nhật ký.
     Chỉ tác động job đang chờ (ready_grant), không đụng job đang chạy (granting/waiting_confirm)."""
