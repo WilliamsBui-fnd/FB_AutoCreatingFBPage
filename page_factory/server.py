@@ -16,14 +16,15 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from autocamp import ix, profiles  # noqa: E402
-from page_factory import db  # noqa: E402
-from page_factory.runner import RUNNER, SHOTS, KEYCHAIN_SERVICE, IMG_EXT  # noqa: E402
+from page_factory import db, hub  # noqa: E402
+from page_factory.hub import HUB  # noqa: E402
+from page_factory.runner import RUNNER, SHOTS, KEYCHAIN_SERVICE  # noqa: E402
 
 INDEX_HTML = HERE / "static" / "index.html"
 HOST = "127.0.0.1"
@@ -34,28 +35,8 @@ SHOT_RE = re.compile(r"^/api/shots/([\w.-]+\.png)$")
 EVENTS_RE = re.compile(r"^/api/jobs/(\d+)/events$")
 
 
-_NAMES = {"ts": 0.0}
-
-
-def sync_profile_names(force: bool = False) -> list:
-    """Tên profile đổi trong Chrome hằng ngày → sổ profile + bản chép + tên trên các job (tối đa 1 lần / 10 giây)."""
-    if not force and time.time() - _NAMES["ts"] < 10:
-        return []
-    _NAMES["ts"] = time.time()
-    try:
-        changed = profiles.sync_names()
-    except Exception as e:
-        print("Không đồng bộ được tên profile:", e, flush=True)
-        return []
-    for c in changed:
-        n = db.rename_profile(c["slug"], c["new"])
-        print(f"Đổi tên profile {c['slug']}: {c['old']} → {c['new']} ({n} job)", flush=True)
-    return changed
-
-
 def all_profiles() -> dict:
     """slug → {name, port, source}: profile Chrome (autocamp.profiles) + profile ixBrowser đã capture (autocamp.ix)."""
-    sync_profile_names()
     reg = {s: {"name": v["name"], "port": v["port"], "source": "chrome"} for s, v in profiles.load().items()}
     try:
         for p in ix.list_profiles():
@@ -90,7 +71,7 @@ def profile_list() -> list:
 
 
 def password_list() -> dict:
-    """Danh sách nick + đã có mật khẩu trong Keychain / Credential Manager chưa. KHÔNG trả về giá trị mật khẩu."""
+    """Danh sách nick + đã có mật khẩu trong Keychain chưa. KHÔNG trả về giá trị mật khẩu."""
     try:
         import keyring
     except Exception as e:
@@ -159,15 +140,6 @@ def cooldown_conflicts(items: list, days: int) -> list:
     return out
 
 
-def _avatar_count(avatar_dir) -> int:
-    """Số ảnh avatar tool thật sự đọc được (qua resolve_dir — chịu lệch NFC/NFD của tên thư mục)."""
-    try:
-        d = profiles.osutil.resolve_dir(avatar_dir or "")
-        return len([p for p in d.glob("*") if p.suffix.lower() in IMG_EXT]) if d.is_dir() else 0
-    except Exception:
-        return 0
-
-
 def state() -> dict:
     grants = db.all_grants()
     jobs = db.list_jobs()
@@ -177,9 +149,7 @@ def state() -> dict:
     waiting_ids = set(st["waiting"])
     for j in jobs:
         j["can_focus"] = j["id"] in waiting_ids
-    settings = dict(db.get_settings())
-    settings["avatar_count"] = _avatar_count(settings.get("avatar_dir"))
-    return {"jobs": jobs, "runner": st, "settings": settings}
+    return {"jobs": jobs, "runner": st, "settings": db.get_settings()}
 
 
 
@@ -194,12 +164,25 @@ def _failed_logged_out(slug: str) -> list:
             and any(h in (j["error"] or "") for h in LOGGED_OUT_HINT)]
 
 
+def sync_names() -> list:
+    """Dò lại tên: profile đổi tên ở Chrome hằng ngày → đổi tên bản chép (giữ slug) + tên ở các job chưa xong."""
+    try:
+        renamed = profiles.sync_names()
+    except Exception as e:
+        print("Không đồng bộ được tên profile:", e, flush=True)
+        return []
+    for r in renamed:
+        r["jobs"] = db.rename_profile(r["slug"], r["new"])
+        print(f"Đổi tên profile: {r['old']} → {r['new']} ({r['slug']}, {r['jobs']} job)", flush=True)
+    return renamed
+
+
 def sync_report() -> dict:
-    renamed = sync_profile_names(force=True)
+    renamed = sync_names()
     rep = profiles.cookie_report()
     rep["renamed"] = renamed
     busy = {j["slug"] for j in list(RUNNER.active.values())}
-    for key in ("sync", "newer", "both_out", "no_source", "locked", "need_login"):
+    for key in ("sync", "newer", "both_out", "no_source"):
         for r in rep[key]:
             r["failed_jobs"] = [j["page_name"] for j in _failed_logged_out(r["slug"])]
             r["busy"] = r["slug"] in busy
@@ -207,9 +190,6 @@ def sync_report() -> dict:
     for r in rep["newer"]:
         r["suggest"] = bool(r["failed_jobs"])
     rep["daily_running"] = profiles.daily_chrome_running()
-    rep["import_needs_quit"] = profiles.import_needs_quit()
-    rep["win"] = bool(getattr(profiles.osutil, "IS_WIN", False))
-    rep["ok_count"] = len(rep.get("ok", []))
     rep.pop("ok", None)
     return rep
 
@@ -240,10 +220,7 @@ def _sync_worker(slugs: list, import_sources: list, retry: bool):
             try:
                 new = profiles.import_new(only=set(import_sources))
                 for n in new:
-                    if n.get("locked"):
-                        log(f"🔒 Bỏ qua {n['name']} ({n['source']}): đang mở trong Chrome hằng ngày — đóng cửa sổ profile đó rồi chép lại")
-                    else:
-                        log(f"✅ Chép profile mới: {n['name']} → {n['slug']} (cổng {n['port']})")
+                    log(f"✅ Chép profile mới: {n['name']} → {n['slug']} (cổng {n['port']})")
                 if not new:
                     log("Không có profile mới để chép (những cái đã chọn có thể đã có bản chép)")
             except Exception as e:
@@ -252,112 +229,6 @@ def _sync_worker(slugs: list, import_sources: list, retry: bool):
     finally:
         SYNC["running"] = False
         SYNC["done"] = time.strftime("%H:%M:%S")
-
-
-# ---------------------------------------------------------------- ĐĂNG NHẬP TUẦN TỰ (tạm thời, cho lần thiết lập đầu trên Windows)
-# Mở lần lượt từng bản chép → người đăng nhập đăng nhập Facebook trong cửa sổ → ĐÓNG cửa sổ → tool mở nick kế tiếp.
-# Ô mật khẩu mỗi nick: người dùng tự paste → lưu vào Credential Manager (/api/passwords), KHÔNG tự nhập hộ.
-LOGIN = {"running": False, "queue": [], "idx": 0, "current": None, "results": {}, "cmd": None, "started_at": None}
-_LOGIN_LOCK = threading.Lock()
-
-
-def _login_candidates() -> list:
-    """Các bản chép Chrome chưa đăng nhập (need_login), theo thứ tự sổ đăng ký."""
-    rep = profiles.cookie_report()
-    return [r["slug"] for r in rep.get("need_login", [])]
-
-
-def _login_names() -> dict:
-    return {s: str(v["name"]).split("|")[0].strip() for s, v in all_profiles().items()}
-
-
-def _login_worker():
-    names = _login_names()
-    try:
-        while True:
-            with _LOGIN_LOCK:
-                if LOGIN["cmd"] == "stop" or LOGIN["idx"] >= len(LOGIN["queue"]):
-                    break
-                slug = LOGIN["queue"][LOGIN["idx"]]
-                LOGIN["current"] = slug
-                LOGIN["cmd"] = None
-            # bỏ qua nick đang chạy job trong tool
-            if any(j["slug"] == slug for j in list(RUNNER.active.values())):
-                LOGIN["results"][slug] = "busy"
-                with _LOGIN_LOCK:
-                    LOGIN["idx"] += 1
-                continue
-            try:
-                profiles.ensure_running(slug, url="https://www.facebook.com/")
-            except Exception as e:
-                LOGIN["results"][slug] = f"lỗi mở: {e}"
-                with _LOGIN_LOCK:
-                    LOGIN["idx"] += 1
-                continue
-            # chờ người đăng nhập đóng cửa sổ (hoặc bấm nút điều khiển)
-            disposition = "closed"
-            while True:
-                cmd = LOGIN["cmd"]
-                if cmd in ("next", "skip", "stop"):
-                    with _LOGIN_LOCK:
-                        LOGIN["cmd"] = None if cmd != "stop" else "stop"
-                    try:
-                        profiles.close(slug)
-                    except Exception:
-                        pass
-                    disposition = cmd
-                    break
-                if not profiles.chrome_pids(slug):     # người đăng nhập đã đóng cửa sổ
-                    break
-                time.sleep(1)
-            time.sleep(1.2)   # chờ Chrome ghi cookie xuống đĩa
-            if disposition == "skip":
-                LOGIN["results"][slug] = "skipped"
-            else:
-                try:
-                    s = profiles.fb_session(profiles.ROOT / slug / "Default", is_copy=True)
-                    LOGIN["results"][slug] = "logged" if (s and s["logged"]) else "not_logged"
-                except Exception:
-                    LOGIN["results"][slug] = "not_logged"
-            with _LOGIN_LOCK:
-                LOGIN["idx"] += 1
-                if LOGIN["cmd"] == "stop":
-                    break
-    finally:
-        LOGIN["running"] = False
-        LOGIN["current"] = None
-
-
-def login_seq_state() -> dict:
-    names = _login_names()
-    try:
-        import keyring
-        has = lambda s: bool(keyring.get_password(KEYCHAIN_SERVICE, s))  # noqa: E731
-    except Exception:
-        has = lambda s: False  # noqa: E731
-    q = LOGIN["queue"]
-    items = [{"slug": s, "name": names.get(s, s), "status": LOGIN["results"].get(s, "pending"),
-              "has_pw": has(s)} for s in q]
-    cur = LOGIN["current"]
-    done = sum(1 for s in q if LOGIN["results"].get(s) in ("logged", "skipped", "not_logged", "busy") or s in LOGIN["results"])
-    return {"running": LOGIN["running"], "total": len(q), "idx": LOGIN["idx"], "done": done,
-            "current": {"slug": cur, "name": names.get(cur, cur), "has_pw": has(cur)} if cur else None,
-            "items": items, "win": bool(getattr(profiles.osutil, "IS_WIN", False))}
-
-
-def start_login_seq(slugs: list) -> dict:
-    with _LOGIN_LOCK:
-        if LOGIN["running"]:
-            raise ValueError("Đang chạy đăng nhập tuần tự.")
-        reg = profiles.load()
-        q = [s for s in (slugs or _login_candidates()) if s in reg]
-        if not q:
-            raise ValueError("Không có nick nào cần đăng nhập.")
-        LOGIN.update(running=True, queue=q, idx=0, current=None, results={}, cmd=None,
-                     started_at=time.strftime("%H:%M:%S"))
-    threading.Thread(target=_login_worker, daemon=True).start()
-    return login_seq_state()
-
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "PageFactory/1.0"
@@ -415,8 +286,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(sync_report())
         if path == "/api/sync/progress":
             return self._json(SYNC)
-        if path == "/api/login_seq/state":
-            return self._json(login_seq_state())
+        if path == "/api/hub":
+            return self._json(HUB.snapshot())
+        if path == "/api/hub/events":
+            slug = (parse_qs(urlparse(self.path).query).get("slug") or [None])[0]
+            return self._json(hub.events(slug))
         m = EVENTS_RE.match(path)
         if m:
             return self._json(db.events(int(m.group(1))))
@@ -481,18 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(400, "Hồ sơ ix mở/đăng nhập trong ixBrowser.")
                 if any(j["slug"] == slug for j in list(RUNNER.active.values())):
                     return self._error(409, "Profile đang chạy job trong tool.")
-                profiles.ensure_running(slug, url="https://www.facebook.com/")
-                return self._json({"ok": True})
-            if path == "/api/profile/close":
-                slug = str(data.get("slug") or "")
-                if ix.is_ix(slug):
-                    return self._error(400, "Hồ sơ ix đóng trong ixBrowser.")
-                if any(j["slug"] == slug for j in list(RUNNER.active.values())):
-                    return self._error(409, "Profile đang chạy job trong tool.")
-                try:
-                    profiles.close(slug)
-                except profiles.ProfileError as e:
-                    return self._error(400, str(e))
+                profiles.open_visible(slug)   # đang chạy (vd. tab Via mở nền) → đóng rồi mở lại cho HIỆN + vào facebook
                 return self._json({"ok": True})
             if path == "/api/sync/run":
                 if SYNC["running"]:
@@ -509,16 +372,6 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=_sync_worker, daemon=True,
                                  args=(slugs, imp, bool(data.get("retry", True)))).start()
                 return self._json({"ok": True})
-            if path == "/api/login_seq/start":
-                try:
-                    return self._json(start_login_seq([str(x) for x in (data.get("slugs") or [])]))
-                except ValueError as e:
-                    return self._error(409, str(e))
-            if path in ("/api/login_seq/next", "/api/login_seq/skip", "/api/login_seq/stop"):
-                if not LOGIN["running"]:
-                    return self._error(409, "Chưa chạy đăng nhập tuần tự.")
-                LOGIN["cmd"] = path.rsplit("/", 1)[1]   # next | skip | stop
-                return self._json(login_seq_state())
             if path == "/api/profile/delete":
                 slug = str(data.get("slug") or "")
                 if ix.is_ix(slug):
@@ -531,6 +384,37 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(409, str(e))
             if path == "/api/settings":
                 return self._json(db.save_settings(data))
+            if path == "/api/hub/refresh":
+                HUB.refresh_now()
+                return self._json({"ok": True})
+            if path == "/api/hub/scan":
+                slugs = [str(x) for x in (data.get("slugs") or [])]
+                if not slugs:
+                    return self._error(400, "Chưa chọn via nào.")
+                return self._json(HUB.enqueue_scan(slugs))
+            if path == "/api/hub/verify":
+                slugs = [str(x) for x in (data.get("slugs") or [])]
+                if not slugs:
+                    return self._error(400, "Chưa chọn via nào.")
+                return self._json(HUB.enqueue("verify", slugs))
+            if path == "/api/hub/scan/cancel":
+                return self._json({"removed": HUB.cancel_tasks()})
+            if path == "/api/hub/folder":
+                if data.get("delete"):
+                    hub.delete_folder(str(data["delete"]))
+                else:
+                    hub.add_folder(str(data.get("add") or ""))
+                return self._json({"ok": True})
+            if path == "/api/hub/move":
+                slugs = [str(x) for x in (data.get("slugs") or [])]
+                return self._json({"moved": hub.set_folder(slugs, str(data.get("folder") or ""))})
+            if path == "/api/hub/tags":
+                return self._json({"tags": hub.set_tags(str(data.get("slug") or ""), list(data.get("tags") or []))})
+            if path == "/api/hub/test_alert":
+                ok = hub.notify("🔔 Thử cảnh báo từ tab Via của tool Tạo Page")
+                if not ok:
+                    return self._error(409, "Không gửi được — kiểm tra token bot + ghép chat ở tab Bot của web Lên camp.")
+                return self._json({"ok": True})
             if path == "/api/passwords":
                 try:
                     import keyring  # noqa: F401
@@ -595,70 +479,21 @@ def _free_port(start):
     raise RuntimeError("Không tìm được cổng trống.")
 
 
-def _redirect_log():
-    """--log <file>: ghi stdout/stderr vào file UTF-8 (chạy nền bằng pythonw trên Windows không có cửa sổ)."""
-    if "--log" not in sys.argv:
-        return
-    i = sys.argv.index("--log")
-    if i + 1 >= len(sys.argv):
-        return
-    path = Path(sys.argv[i + 1])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    f = open(path, "a", encoding="utf-8", buffering=1)
-    sys.stdout = sys.stderr = f
-    print(f"===== {time.strftime('%Y-%m-%d %H:%M:%S')} bật tool =====", flush=True)
-
-
-def _instance_lock():
-    """Khoá file giữ suốt đời tiến trình: chỉ 1 bản tool chạy trên cùng thư mục data/.
-    (Nhấp đúp biểu tượng 2 lần liền → trước đây bật 2 bản ở 8791 + 8792, cả 2 cùng lấy job từ 1 DB.)
-    Trả về file đang khoá (giữ tham chiếu để không bị đóng), hoặc None nếu bản khác đang giữ."""
-    path = db.DB_PATH.parent / "page_factory.lock"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    f = open(path, "a+")
-    try:
-        f.seek(0)
-        if sys.platform == "win32":
-            import msvcrt
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        f.close()
-        return None
-    return f
-
-
-def _open_existing(open_browser, wait_s=0.0) -> bool:
-    deadline = time.time() + wait_s
-    while True:
-        existing = _running_instance(DEFAULT_PORT)
-        if existing or time.time() >= deadline:
-            break
-        time.sleep(0.5)
-    if not existing:
-        return False
-    url = f"http://{HOST}:{existing}/"
-    print(f"Tool Tạo Page đã chạy sẵn tại {url}", flush=True)
-    if open_browser:
-        webbrowser.open(url)
-    return True
-
-
 def main():
-    _redirect_log()
     open_browser = "--no-browser" not in sys.argv
-    if _open_existing(open_browser):
+    existing = _running_instance(DEFAULT_PORT)
+    if existing:
+        url = f"http://{HOST}:{existing}/"
+        print(f"Tool Tạo Page đã chạy sẵn tại {url}", flush=True)
+        if open_browser:
+            webbrowser.open(url)
         return
-    lock = _instance_lock()
-    if lock is None:   # bản khác đang khởi động → chờ nó mở cổng rồi chỉ mở trình duyệt
-        if not _open_existing(open_browser, wait_s=20):
-            print("Một bản tool khác đang giữ khoá data/page_factory.lock — không bật thêm.", flush=True)
-        return
-    main.lock = lock   # giữ khoá tới khi tiến trình thoát
     port = _free_port(DEFAULT_PORT)
     RUNNER.start_thread()
+    HUB.busy_slugs = lambda: {j["slug"] for j in list(RUNNER.active.values())}
+    HUB.runner_busy = lambda: bool(RUNNER.active)
+    RUNNER.external_busy = lambda: {HUB.scanning} if HUB.scanning else set()
+    HUB.start()
     httpd = ThreadingHTTPServer((HOST, port), Handler)
     url = f"http://{HOST}:{port}/"
     print(f"Tool Tạo Page đang chạy tại {url}  (Ctrl+C để tắt)", flush=True)
