@@ -160,8 +160,6 @@
   .sug .it:hover, .sug .it.act { background:var(--brand-soft); } .sug .it small { color:var(--muted); white-space:nowrap; }
   .sug .none { padding:11px; color:var(--muted); }
   .tplrow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .name-groups { flex-wrap:wrap; margin-bottom:8px; }
-  .name-lists { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-top:8px; }
   .warn { margin:4px 0 10px; font-size:12px; color:var(--muted); min-height:16px; }
   .warn.bad { color:var(--warn); font-weight:600; }
   .box2 { background:var(--warn-soft); border:1px solid var(--line); border-radius:var(--r-2); padding:12px 14px; margin-top:12px; }
@@ -170,6 +168,22 @@
     font-size:13px; font-weight:600; transition:all .15s; }
   .seg button:hover { color:var(--text); }
   .seg button.active { background:var(--card); color:var(--brand); box-shadow:var(--sh-1); }
+  /* ---------- tab Via (hub) */
+  .hub { display:grid; grid-template-columns:200px 1fr; gap:14px; align-items:start; }
+  .hub > .card { margin:0; min-width:0; }
+  .fold { padding:7px 10px; border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:6px; font-weight:600; color:var(--muted); }
+  .fold:hover { background:var(--bg-2); color:var(--text); } .fold.active { background:var(--brand-soft); color:var(--brand); }
+  .fold .n { margin-left:auto; font-size:12px; } .fold .x { display:none; border:0; background:none; color:var(--red); cursor:pointer; padding:0 2px; }
+  .fold:hover .x { display:inline; }
+  .fbs { display:inline-flex; align-items:center; gap:6px; font-weight:700; white-space:nowrap; }
+  .fbs::before { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; }
+  .fbs.ok { color:var(--ok); } .fbs.session { color:var(--warn); } .fbs.logged_out, .fbs.checkpoint { color:var(--red); } .fbs.unknown { color:var(--muted); }
+  .hstats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .hstats .stat { cursor:pointer; } .hstats .stat.active { outline:2px solid var(--brand); }
+  .hstats .stat.bad b { color:var(--red); }
+  .tagx { border:0; background:none; cursor:pointer; color:inherit; padding:0 0 0 3px; font-weight:800; }
+  .addtag { border:1px dashed var(--line-2); background:none; color:var(--muted); border-radius:999px; cursor:pointer; font-size:11px; padding:1px 7px; }
+  .uid { font-family:ui-monospace,Menlo,monospace; font-size:12px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -180,6 +194,7 @@
     <button data-tab="queue">Hàng chờ <span class="badge gray" id="bQueue"></span></button>
     <button data-tab="confirm">Mời via (pha 2) <span class="badge" id="bConfirm"></span></button>
     <button data-tab="log">Nhật ký Page <span class="badge gray" id="bLog"></span></button>
+    <button data-tab="hub">Via <span class="badge" id="bHub"></span></button>
     <button data-tab="settings">Cài đặt</button>
   </nav>
   <div class="spacer"></div>
@@ -207,8 +222,8 @@
     <div class="card">
       <h2>Đã chọn <span class="muted small" id="sCount"></span></h2>
       <div id="tplBox1"></div>
-      <div class="small muted" style="margin-bottom:8px">Chọn nhóm rồi chọn tên trong ô Mẫu tên. Chrome dùng tiếng Việt, ixBrowser dùng tiếng Anh.
-        Mỗi tên tối đa <b id="capN">15</b> Page. Có thể tự nhập mẫu với {chu} → một, hai… · {en} → One, Two… · {so} → 1, 2…</div>
+      <div class="small muted" style="margin-bottom:8px">Bấm ô Mẫu tên để chọn tên chim gợi ý: Chrome → "Chim chào mào một, hai…", ixBrowser → "Robin Bird One, Two…".
+        Mỗi tên tối đa <b id="capN">15</b> Page. Tự gõ mẫu khác được: {chu} → một, hai… · {en} → One, Two… · {so} → 1, 2… — sửa tay từng ô nếu muốn.</div>
       <div class="tbl"><table><thead><tr><th>#</th><th>Profile</th><th>Tên Page</th><th></th></tr></thead><tbody id="sBody"></tbody></table></div>
       <div class="box2" id="tplBox2" style="display:none"></div>
       <div style="margin-top:8px"><button class="b sm" id="namesClear">Xoá tên đã điền</button></div>
@@ -272,6 +287,29 @@
   </div>
 </section>
 
+<!-- ================= VIA (HUB) ================= -->
+<section class="tab" id="tab-hub">
+  <div class="hstats" id="hubStats"></div>
+  <div class="hub">
+    <div class="card" style="padding:10px">
+      <div class="small muted" style="margin:2px 6px 6px; font-weight:700; letter-spacing:.04em">THƯ MỤC</div>
+      <div id="hubFolders"></div>
+      <button class="b sm" style="margin-top:8px; width:100%" onclick="hubAddFolder()">+ Thêm thư mục</button>
+    </div>
+    <div class="card">
+      <h2><span class="seg" id="hubView"><button data-v="via" class="active">VIA</button><button data-v="acc">TK QC</button><button data-v="page">Page</button></span>
+        <span class="spacer"></span>
+        <input type="text" id="hubSearch" placeholder="Tìm tên / slug / UID / tag / ID…" style="width:230px">
+        <button class="b sm" onclick="hubRefresh()" title="Kiểm tra nhẹ ngay: đọc cookie mọi profile + Chrome đang mở (không mở Chrome)">↻ Kiểm tra ngay</button>
+        <button class="b sm" onclick="hubHistory()">🕘 Lịch sử</button>
+      </h2>
+      <div id="hubBar" class="small" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px"></div>
+      <div class="tbl" id="hubTable"></div>
+      <div id="hubScan" style="margin-top:10px"></div>
+    </div>
+  </div>
+</section>
+
 <!-- ================= CÀI ĐẶT ================= -->
 <section class="tab" id="tab-settings">
   <div class="card" style="max-width:860px">
@@ -281,7 +319,7 @@
       <div class="small muted">Dán link trang cá nhân. ID và tên tự đọc khi chạy.</div></div>
     <div class="row2">
       <div class="field"><label>Hạng mục mặc định</label><select id="sCat" class="sel"></select></div>
-      <div class="field"><label>Thư mục avatar <span class="small muted" id="avatarCount"></span></label><input type="text" id="sAvatar"></div>
+      <div class="field"><label>Thư mục avatar</label><input type="text" id="sAvatar"></div>
     </div>
     <div class="row2">
       <div class="field"><label>Pha 1: số profile tạo cùng lúc</label><input type="number" id="sConc" min="1" max="6"></div>
@@ -306,9 +344,24 @@
     <div class="field"><label>Danh sách hạng mục (mỗi dòng 1 hạng mục — đúng tên trong gợi ý của Facebook) <span class="muted small" id="catCount"></span></label>
       <textarea id="sCats" rows="5" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea>
       <div class="small muted">"🎲 Ngẫu nhiên" bốc 1 hạng mục trong danh sách này cho TỪNG Page lúc tạo.</div></div>
-    <div class="field"><b>Tên Page gợi ý theo nhóm</b>
-      <div class="small muted">Mở từng nhóm để sửa danh sách, mỗi dòng một tên. Tên đã đủ số Page sẽ tự ẩn khỏi gợi ý.</div>
-      <div id="nameLists"></div></div>
+    <div class="field"><label>Tên gợi ý cho profile ixBrowser — tiếng Anh, dùng với {en} (mỗi dòng 1 tên) <span class="muted small" id="birdEnCount"></span></label>
+      <textarea id="sBirdsEn" rows="6" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea></div>
+    <div class="field"><label>Tên gợi ý cho profile Chrome — tiếng Việt, dùng với {chu} (mỗi dòng 1 tên) <span class="muted small" id="birdCount"></span></label>
+      <textarea id="sBirds" rows="8" style="font:inherit; padding:8px; border:1px solid var(--line); border-radius:7px"></textarea>
+      <div class="small muted">Tên dùng đủ số Page tối đa sẽ tự ẩn khỏi gợi ý (vẫn giữ trong danh sách này).</div></div>
+    <div class="row2">
+      <div class="field"><label>Tab Via: kiểm tra nhẹ mỗi (giây)</label><input type="number" id="sHubInt" min="20" max="900"></div>
+      <div class="field"><label>&nbsp;</label><label><input type="checkbox" id="sHubAlert"> Báo Telegram khi via văng / checkpoint
+        <button type="button" class="b sm" onclick="hubTestAlert()">Gửi thử</button></label></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>&nbsp;</label><label><input type="checkbox" id="sVerAuto"> Tab Via: <b>Kiểm tra thật tự động</b> (mở via ở nền, tải 1 trang Facebook, đóng)</label></div>
+      <div class="field"><label>Chỉ chạy từ (giờ)</label><input type="number" id="sVerFrom" min="0" max="24"></div>
+      <div class="field"><label>… đến (giờ)</label><input type="number" id="sVerTo" min="0" max="24"></div>
+      <div class="field"><label>Mỗi via ~ (giờ/lần)</label><input type="number" id="sVerEvery" min="6" max="168"></div>
+    </div>
+    <div class="small muted" style="margin:-4px 0 12px">Kiểm tra thật chạy lần lượt từng via, giờ ngẫu nhiên trong khung giờ trên, chỉ khi tool không chạy job tạo Page / mời via.
+      Chrome mở ở nền + thu nhỏ (không giành màn hình); bỏ qua via đã văng / checkpoint. Không nên đặt dày hơn 1 lần/ngày.</div>
     <div class="field"><label><input type="checkbox" id="sClose"> Đóng Chrome của profile khi xong / lỗi (kể cả cửa sổ đang mở sẵn)</label></div>
     <div class="field"><label><input type="checkbox" id="sAuto"> Xác nhận xong → tự đưa cửa sổ đang chờ kế tiếp lên</label></div>
     <div class="field"><label><input type="checkbox" id="sAutoPw"> Tự nhập mật khẩu khi Facebook đòi xác thực (lấy từ Keychain; sai / lỗi → chờ xác nhận tay)</label></div>
@@ -370,6 +423,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active", x===b));
   document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("active", s.id==="tab-"+b.dataset.tab));
   if(b.dataset.tab === "settings") loadPwList();
+  if(b.dataset.tab === "hub") hubLoad();
 });
 
 // ---------- mật khẩu nick → Keychain (không bao giờ hiển thị lại mật khẩu)
@@ -434,7 +488,7 @@ function renderProfiles(){
     && (!q || p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)));
   $("#pCount").textContent = `${rows.length}/${PROFILES.length}`;
   $("#pList").innerHTML = rows.map(p => `<label class="prow"><input type="checkbox" data-slug="${esc(p.slug)}" ${selected.includes(p.slug)?"checked":""}>
-      ${srcTag(p)}<span class="nm">${esc(p.name)}</span>${lastLabel(p)}${p.source==="chrome"?`<button class="b sm danger" title="Xoá hẳn bản chép profile này" onclick="event.preventDefault(); event.stopPropagation(); deleteProfile('${esc(p.slug)}')">✕</button>`:""}</label>`).join("") || `<div class="empty">Không có profile</div>`;
+      ${srcTag(p)}<span class="nm">${esc(p.name)}</span>${lastLabel(p)}${p.source==="chrome"?`<button class="b sm" title="Mở bản chép profile này (đăng nhập / kiểm tra)" onclick="event.preventDefault(); event.stopPropagation(); openCopy('${esc(p.slug)}')">Mở</button> <button class="b sm danger" title="Xoá hẳn bản chép profile này" onclick="event.preventDefault(); event.stopPropagation(); deleteProfile('${esc(p.slug)}')">✕</button>`:""}</label>`).join("") || `<div class="empty">Không có profile</div>`;
   $("#pList").querySelectorAll("input").forEach(cb => cb.onchange = () => {
     const s = cb.dataset.slug;
     if(cb.checked && !selected.includes(s)) selected.push(s);
@@ -508,8 +562,7 @@ function fillCatSelect(sel, s, value){
     + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   $(sel).value = (value === RANDOM || cats.includes(value)) ? value : RANDOM;
 }
-// ---------- mẫu tên + gợi ý theo nhóm (mỗi tên tối đa max_per_name Page)
-const NAME_GROUPS = {birds:"Chim", fish:"Cá", african_wildlife:"Động vật hoang dã châu Phi"};
+// ---------- mẫu tên + gợi ý tên chim (mỗi tên tối đa max_per_name Page)
 // Chrome (FB tiếng Việt): "Chim sẻ {chu}" → Chim sẻ một…  ·  ixBrowser (FB tiếng Anh): "Robin Bird {en}" → Robin Bird One…
 const W2N = {}; for(let n=1; n<=999; n++){ W2N[soChu(n)] = n; if(n<100) W2N[enWord(n).toLowerCase()] = n; }
 const cap = () => (STATE && STATE.settings.max_per_name) || 15;
@@ -520,9 +573,7 @@ function tplPrefix(tpl){ const m = (tpl||"").match(/^(.*?)\s*\{(chu|so|en)\}\s*$
 function normTpl(tpl){
   tpl = (tpl||"").trim(); if(!tpl) return "";
   if(/\{(chu|so|en)\}/.test(tpl)) return tpl;
-  const en = Object.keys(NAME_GROUPS).some(key =>
-    STATE?.settings[key+"_en"]?.some(name => name.toLowerCase() === tpl.toLowerCase())
-  ) || /[A-Za-z]\s+Bird$/i.test(tpl);
+  const en = ((STATE && STATE.settings.birds_en) || []).some(b => b.toLowerCase() === tpl.toLowerCase()) || /[A-Za-z]\s+Bird$/i.test(tpl);
   return tpl + (en ? " {en}" : " {chu}");
 }
 function numOf(name, prefix){
@@ -542,32 +593,18 @@ const freeNums = (prefix, start) => { const u = usedNums(prefix), out = []; for(
 const nextFree = prefix => { const f = freeNums(prefix, 1); return f.length ? f[0] : null; };
 const emptyRows = src => selected.filter(s => !(names[s]||"").trim() && (!src || srcOfSlug(s) === src));
 
-function tplBlockHTML(k, label, group="birds"){
-  const buttons = Object.entries(NAME_GROUPS).map(([key, title]) =>
-    `<button type="button" data-group="${key}" class="${key===group?"active":""}" aria-pressed="${key===group}">${title}</button>`).join("");
-  return `<div class="seg name-groups" id="groups${k}" role="group" aria-label="Nhóm tên">${buttons}</div>
-    <div class="tplrow"><label class="small muted" for="tpl${k}">${label}</label>
-    <span class="sugwrap"><input type="text" id="tpl${k}" placeholder="Chọn hoặc tìm tên trong nhóm…" autocomplete="off" style="width:250px">
+function tplBlockHTML(k, label){
+  return `<div class="tplrow"><span class="small muted">${label}</span>
+    <span class="sugwrap"><input type="text" id="tpl${k}" placeholder="Bấm để chọn tên chim gợi ý…" autocomplete="off" style="width:250px">
       <div class="sug" id="sug${k}"></div></span>
     <span class="small muted">bắt đầu từ</span><input type="number" id="start${k}" value="1" min="1" style="width:64px">
     <button class="b sm primary" id="fill${k}">Điền tên</button></div><div class="warn" id="warn${k}"></div>`;
 }
 function wireTpl(k){
   const inp = $("#tpl"+k), st = $("#start"+k);
-  const buttons = $("#groups"+k).querySelectorAll("button");
-  buttons.forEach(btn => btn.onclick = () => {
-    if(!btn.classList.contains("active")){
-      buttons.forEach(b => {
-        b.classList.toggle("active", b===btn);
-        b.setAttribute("aria-pressed", b===btn);
-      });
-      inp.value = ""; st.value = 1; updateWarn(k);
-    }
-    inp.focus();
-  });
   inp.onfocus = () => showSug(k); inp.onclick = () => showSug(k);
   inp.oninput = () => { showSug(k); updateWarn(k); };
-  inp.onblur = () => $("#sug"+k).classList.remove("show");
+  inp.onblur = () => setTimeout(()=>$("#sug"+k).classList.remove("show"), 180);
   inp.onkeydown = e => { if(e.key==="Enter"){ const first = $("#sug"+k+" .it"); if(first && $("#sug"+k).classList.contains("show")) first.dispatchEvent(new Event("mousedown")); else fillNames(k); } };
   st.oninput = () => updateWarn(k);
   $("#fill"+k).onclick = () => fillNames(k);
@@ -582,12 +619,11 @@ function sugGroup(list, ph, q, title){
 function showSug(k){
   const box = $("#sug"+k), q = ($("#tpl"+k).value||"").replace(/\{(chu|so|en)\}/g,"").trim().toLowerCase();
   const st = STATE ? STATE.settings : {};
-  const group = $("#groups"+k+" .active").dataset.group;
   // gợi ý theo loại profile đang chờ đặt tên: ix → tên tiếng Anh, Chrome → tên tiếng Việt (chưa chọn gì → cả hai)
   const want = new Set(emptyRows().map(srcOfSlug)); if(!want.size){ want.add("ix"); want.add("chrome"); }
   const firstIx = emptyRows().length && srcOfSlug(emptyRows()[0]) === "ix";
-  const gIx = want.has("ix") ? sugGroup(st[group+"_en"]||[], "en", q, `🟣 Cho profile ixBrowser (tiếng Anh) · ${emptyRows("ix").length} chờ tên`) : "";
-  const gCh = want.has("chrome") ? sugGroup(st[group]||[], "chu", q, `🔵 Cho profile Chrome (tiếng Việt) · ${emptyRows("chrome").length} chờ tên`) : "";
+  const gIx = want.has("ix") ? sugGroup(st.birds_en||[], "en", q, `🟣 Cho profile ixBrowser (tiếng Anh) · ${emptyRows("ix").length} chờ tên`) : "";
+  const gCh = want.has("chrome") ? sugGroup(st.birds||[], "chu", q, `🔵 Cho profile Chrome (tiếng Việt) · ${emptyRows("chrome").length} chờ tên`) : "";
   const html = firstIx ? gIx + gCh : gCh + gIx;
   box.innerHTML = html || `<div class="none">Không còn tên gợi ý phù hợp (tên dùng đủ ${cap()} Page đã ẩn) — thêm ở tab Cài đặt.</div>`;
   box.querySelectorAll(".it").forEach(it => it.onmousedown = e => { e.preventDefault();
@@ -636,7 +672,7 @@ function renderTplBox2(){
   const box = $("#tplBox2"), empty = emptyRows().length;
   const named = selected.length - empty;
   if(!(named && empty)){ box.style.display = "none"; box.dataset.on = ""; return; }
-  if(!box.dataset.on){ box.innerHTML = `<div class="small" style="margin-bottom:6px"><b id="box2Title"></b></div>` + tplBlockHTML(2, "Mẫu tên tiếp", $("#groups1 .active").dataset.group); wireTpl(2); box.dataset.on = "1"; }
+  if(!box.dataset.on){ box.innerHTML = `<div class="small" style="margin-bottom:6px"><b id="box2Title"></b></div>` + tplBlockHTML(2, "Mẫu tên tiếp"); wireTpl(2); box.dataset.on = "1"; }
   box.style.display = "";
   const ni = emptyRows("ix").length, nc = emptyRows("chrome").length;
   $("#box2Title").textContent = `Còn ${empty} profile chưa có tên` + (ni && nc ? ` (${ni} ixBrowser, ${nc} Chrome)` : ni ? " (ixBrowser)" : " (Chrome)") + " — chọn tên cho các profile này:";
@@ -650,14 +686,7 @@ async function openSync(){
   $("#dlgTitle").textContent = "Đồng bộ từ Chrome chính";
   $("#dlgBody").innerHTML = `<div class="empty">Đang đọc cookie của các profile…</div>`; $("#dlgFoot").innerHTML = "";
   if(!dlg.open) dlg.showModal();
-  // Nếu đang chạy đăng nhập tuần tự → mở lại đúng màn đó (resume sau khi tải lại trang)
-  try { const ls = await api("/api/login_seq/state"); if(ls.running){ LSEQ.slug = null; LSEQ.headKey = null; return renderLoginSeqLoop(); } } catch(e){}
   let r; try { r = await api("/api/sync/report"); } catch(e){ $("#dlgBody").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
-  if((r.renamed||[]).length){   // tên đổi trong Chrome hằng ngày → tool đã tự cập nhật
-    toast(`Đã cập nhật tên ${r.renamed.length} profile theo Chrome hằng ngày`);
-    loadProfiles();
-  }
-  if(r.win){ return renderSyncWin(r); }
   const row = (x, checked, extra) => `<label class="prow" style="cursor:pointer"><input type="checkbox" class="syncCb" value="${esc(x.slug)}" ${checked?"checked":""} ${x.busy?"disabled":""}>
       <span class="nm"><b>${esc(x.name)}</b> <span class="small muted">· chính đăng nhập từ ${esc(x.main||"?")}${x.copy?` · bản chép từ ${esc(x.copy)}`:" · bản chép đã đăng xuất"}</span>
       ${x.main_session_only?`<div class="small muted">Bản chính đăng nhập kiểu "phiên tạm" (không ghi nhớ) — đồng bộ sẽ tự chuyển thành phiên lưu lâu</div>`:""}
@@ -666,26 +695,30 @@ async function openSync(){
   const info = (x, btn) => `<div class="prow"><span class="nm">${esc(x.name)}${x.failed_jobs.length?` <span class="small err">· job lỗi: ${x.failed_jobs.map(esc).join(", ")}</span>`:""}</span>${btn?`<button class="b sm" onclick="openCopy('${esc(x.slug)}')">Mở bản chép để đăng nhập</button>`:""}</div>`;
   const sec = (title, note, body) => `<div style="margin:10px 0 4px"><b>${title}</b> <span class="small muted">${note}</span></div><div class="plist" style="max-height:220px">${body}</div>`;
   let html = "";
+  if((r.renamed||[]).length){
+    html += `<div class="card" style="background:var(--bg); margin:0 0 6px"><b>✏️ Đã đổi tên theo Chrome chính (${r.renamed.length})</b>
+      <span class="small muted">giữ nguyên slug/cổng/mật khẩu đã lưu; Nhật ký Page đã tạo giữ tên cũ</span>
+      ${r.renamed.map(x=>`<div class="small">${esc(x.old)} → <b>${esc(x.new)}</b> <span class="muted">· ${esc(x.slug)}${x.jobs?` · ${x.jobs} job đang chờ đã đổi theo`:""}</span></div>`).join("")}</div>`;
+    loadProfiles(); refresh();
+  }
   html += sec(`✅ Cần đồng bộ (${r.sync.length})`, "bản chép đã đăng xuất, bản chính đang đăng nhập", r.sync.map(x=>row(x,true)).join("") || `<div class="empty">Không có</div>`);
   html += sec(`🕘 Bản chính có phiên mới hơn (${r.newer.length})`, "chỉ cần nếu nick vừa đăng nhập lại / tool báo văng (đã tick sẵn những nick tool báo văng)",
               r.newer.map(x=>row(x, x.suggest)).join("") || `<div class="empty">Không có</div>`);
   if(r.both_out.length) html += sec(`⛔ Cả hai bản đều đăng xuất (${r.both_out.length})`, "đăng nhập ở Chrome hằng ngày rồi mở lại hộp này — hoặc đăng nhập thẳng trên bản chép", r.both_out.map(x=>info(x,true)).join(""));
   if(r.no_source.length) html += sec(`📦 Bản chính không còn trong Chrome hằng ngày (${r.no_source.length})`, "đăng nhập thẳng trên bản chép", r.no_source.map(x=>info(x,true)).join(""));
-  if(r.locked.length) html += sec(`🔒 Đang mở trong Chrome hằng ngày (${r.locked.length})`, "Windows khoá file cookie của profile đang mở → đóng mọi cửa sổ Chrome của profile đó (không cần thoát cả Chrome) rồi bấm Dò lại",
-              r.locked.map(x=>`<div class="prow"><span class="nm">${esc(x.name)} <span class="small muted">· ${x.copy?`bản chép đăng nhập từ ${esc(x.copy)}`:"bản chép đã đăng xuất"}</span>${x.failed_jobs.length?` <span class="small err">· job lỗi: ${x.failed_jobs.map(esc).join(", ")}</span>`:""}</span></div>`).join(""));
   html += `<div style="margin:12px 0 4px"><b>📥 Profile mới trong Chrome hằng ngày (${r.new.length})</b> <span class="small muted">tick từng cái muốn chép sang bản chép của tool (không bắt buộc chép hết)</span></div>`;
   html += r.new.length
-      ? `<div class="plist" style="max-height:200px">${r.new.map(n=>`<label class="prow" style="cursor:pointer"><input type="checkbox" class="syncNew" value="${esc(n.source)}" ${(r.import_needs_quit||n.locked)?"disabled":""}>
-            <span class="nm"><b>${esc(n.name)}</b> <span class="small muted">· ${esc(n.source)}</span>${n.locked?` <span class="small muted">· 🔒 đang mở trong Chrome hằng ngày — đóng cửa sổ profile đó rồi Dò lại</span>`:""}</span></label>`).join("")}</div>
+      ? `<div class="plist" style="max-height:200px">${r.new.map(n=>`<label class="prow" style="cursor:pointer"><input type="checkbox" class="syncNew" value="${esc(n.source)}" ${r.daily_running?"disabled":""}>
+            <span class="nm"><b>${esc(n.name)}</b> <span class="small muted">· ${esc(n.source)}</span></span></label>`).join("")}</div>
          <div style="margin-top:4px"><button type="button" class="b sm" onclick="document.querySelectorAll('.syncNew:not(:disabled)').forEach(c=>c.checked=true)">Chọn tất cả</button>
            <button type="button" class="b sm" onclick="document.querySelectorAll('.syncNew').forEach(c=>c.checked=false)">Bỏ chọn</button></div>
-         ${r.import_needs_quit?`<div class="small err" style="margin-top:4px">Chrome hằng ngày đang chạy — thoát hẳn (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:""}`
+         ${r.daily_running?`<div class="small err" style="margin-top:4px">Chrome hằng ngày đang chạy — thoát hẳn (Cmd+Q) rồi mở lại hộp này để chép profile mới.</div>`:""}`
       : `<div class="small muted">Không có profile mới trong Chrome hằng ngày.</div>`;
   html += `<div></div>
     <div style="margin-top:8px"><label><input type="checkbox" id="syncRetry" checked> Đồng bộ xong thì tự <b>Thử lại</b> các job lỗi "đã đăng xuất / checkpoint" của profile đó</label></div>
     <div class="small muted" style="margin-top:6px">Nick bật 2FA có thể bị Facebook huỷ phiên khi chép cookie sang trình duyệt khác → bấm "Mở bản chép" và đăng nhập thẳng.
       Nick bị checkpoint → xử lý ở Chrome chính trước. Mỗi profile: đóng Chrome bản chép → chép cookie từ bản chính (giữ 3 bản cookie cũ dự phòng) → kiểm tra đã đăng nhập.
-      Không cần thoát Chrome hằng ngày${/Mac/.test(navigator.platform)?"":" (Windows: chỉ cần đóng cửa sổ của đúng profile cần đồng bộ)"}. Sau khi đồng bộ, đừng mở cùng một nick ở cả Chrome chính và tool cùng lúc.</div>
+      Không cần thoát Chrome hằng ngày. Sau khi đồng bộ, đừng mở cùng một nick ở cả Chrome chính và tool cùng lúc.</div>
     <div id="syncLog" style="margin-top:10px"></div>`;
   $("#dlgBody").innerHTML = html;
   $("#dlgFoot").innerHTML = `<button class="b" onclick="openSync()">Dò lại</button><button class="b primary" id="syncGo">Đồng bộ các mục đã chọn</button>`;
@@ -706,124 +739,6 @@ async function runSync(){
   poll();
 }
 async function openCopy(slug){ try { await api("/api/profile/open", {slug}); toast("Đã mở bản chép — đăng nhập Facebook trong cửa sổ Chrome vừa mở, xong thì đóng cửa sổ đó"); } catch(e){ toast(e.message); } }
-
-// ---------- Windows: không chép phiên từ Chrome chính (cookie App-Bound) → đăng nhập thẳng trong bản chép
-function renderSyncWin(r){
-  $("#dlgTitle").textContent = "Đăng nhập Facebook cho bản chép (Windows)";
-  const sec = (title, note, body) => `<div style="margin:10px 0 4px"><b>${title}</b> <span class="small muted">${note}</span></div><div class="plist" style="max-height:240px">${body}</div>`;
-  const loginRow = (x) => `<label class="prow" style="cursor:pointer"><input type="checkbox" class="lseqCb" value="${esc(x.slug)}" ${x.busy?"disabled":"checked"} onchange="updateLseqCount()">
-      <span class="nm"><b>${esc(x.name)}</b>${x.had_import?` <span class="small muted">· đã chép hồ sơ từ Chrome chính, cần đăng nhập Facebook tại đây</span>`:""}${x.failed_jobs&&x.failed_jobs.length?` <span class="small err">· job lỗi: ${x.failed_jobs.map(esc).join(", ")}</span>`:""}${x.busy?` <span class="small muted">· đang chạy job</span>`:""}</span>
-      <button class="b sm primary" ${x.busy?"disabled":""} onclick="event.preventDefault(); loginCopy('${esc(x.slug)}')" title="Mở cửa sổ Chrome của bản chép để đăng nhập Facebook">Mở để đăng nhập</button>
-      <button class="b sm" onclick="event.preventDefault(); doneCopy('${esc(x.slug)}')" title="Đóng cửa sổ bản chép và kiểm tra lại trạng thái đăng nhập">Đóng & kiểm tra</button></label>`;
-  const okRow = (x) => `<div class="prow"><span class="nm">${esc(x.name)} <span class="small muted">· đăng nhập từ ${esc(x.copy||"?")}</span></span>
-      <button class="b sm" onclick="loginCopy('${esc(x.slug)}')">Mở lại</button></div>`;
-  let html = `<div class="card" style="background:var(--bg); margin:0 0 10px">
-      <div class="small">Trên Windows, Chrome mã hoá cookie kiểu <b>App-Bound</b> (khoá gắn với bản Chrome gốc) nên <b>không chép được phiên đăng nhập</b> từ Chrome hằng ngày sang bản chép của tool.
-      Cách dùng: bấm <b>Mở để đăng nhập</b> → đăng nhập Facebook (và xác thực nếu có) ngay trong cửa sổ Chrome vừa mở → bấm <b>Đóng & kiểm tra</b>. Phiên đó được lưu lại cho bản chép và các lần chạy sau.</div></div>`;
-  if(r.need_login.length) html += `<div style="margin:10px 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap">
-      <button class="b primary" onclick="startLoginSeqSel()" title="Mở lần lượt từng nick ĐÃ TICK: đăng nhập xong thì ĐÓNG cửa sổ, tool tự mở nick kế tiếp">▶ Đăng nhập tuần tự <span id="lseqSelN">${r.need_login.length}</span> nick đã chọn</button>
-      <span class="small"><a href="#" onclick="event.preventDefault(); lseqSelectAll(true)">Chọn hết</a> · <a href="#" onclick="event.preventDefault(); lseqSelectAll(false)">Bỏ chọn</a></span>
-      <span class="small muted">— tick nick muốn làm; đăng nhập xong đóng cửa sổ là tự sang nick sau</span></div>`;
-  html += sec(`🔑 Bản chép CHƯA đăng nhập (${r.need_login.length})`, "tick nick muốn đăng nhập (mặc định tick hết), hoặc mở lẻ từng cái",
-              r.need_login.map(loginRow).join("") || `<div class="empty">Không có</div>`);
-  html += sec(`✅ Bản chép đã đăng nhập (${r.ok_count})`, "sẵn sàng tạo Page",
-              (r.ok||[]).length ? r.ok.map(okRow).join("") : `<div class="small muted" style="padding:4px 2px">${r.ok_count} profile đã đăng nhập</div>`);
-  const newOk = r.new.filter(n=>!n.locked), newLocked = r.new.filter(n=>n.locked);
-  if(r.new.length) html += `<div style="margin-top:12px">`
-      + (newOk.length ? `<label><input type="checkbox" id="syncImport" checked> Chép ${newOk.length} profile mới từ Chrome hằng ngày: ${newOk.map(n=>esc(n.name)).join(", ")} <span class="small muted">(chép xong vẫn phải đăng nhập Facebook tại đây)</span></label>` : "")
-      + (newLocked.length ? `<div class="small muted">🔒 ${newLocked.length} profile đang mở trong Chrome hằng ngày: ${newLocked.map(n=>esc(n.name)).join(", ")} — đóng cửa sổ của profile đó rồi Dò lại.</div>` : "")
-      + `</div>`;
-  $("#dlgBody").innerHTML = html;
-  $("#dlgFoot").innerHTML = `<button class="b" onclick="openSync()">Dò lại</button>${newOk.length?`<button class="b primary" id="syncGo">Chép ${newOk.length} profile mới</button>`:""}`;
-  if(newOk.length) $("#syncGo").onclick = runSyncWinImport;
-}
-async function loginCopy(slug){ try { await api("/api/profile/open", {slug}); toast("Đã mở Chrome bản chép — đăng nhập Facebook trong cửa sổ đó, xong bấm \"Đóng & kiểm tra\""); } catch(e){ toast(e.message); } }
-
-// ---------- Đăng nhập tuần tự (tạm thời, cho lần thiết lập đầu)
-let LSEQ = { slug: null, timer: null, headKey: null };
-const lseqStatusText = { pending:"chờ", logged:"✅ đã đăng nhập", not_logged:"⚠ chưa đăng nhập", skipped:"⏭ bỏ qua", busy:"đang chạy job" };
-function updateLseqCount(){ const n = document.querySelectorAll(".lseqCb:checked").length; const el = $("#lseqSelN"); if(el) el.textContent = n; }
-function lseqSelectAll(on){ document.querySelectorAll(".lseqCb:not(:disabled)").forEach(c=>c.checked=on); updateLseqCount(); }
-function startLoginSeqSel(){
-  const slugs = [...document.querySelectorAll(".lseqCb:checked")].map(c=>c.value);
-  if(!slugs.length) return toast("Chưa tick nick nào");
-  startLoginSeq(slugs);
-}
-async function startLoginSeq(slugs){
-  const body = (slugs && slugs.length) ? {slugs} : {};
-  try { await api("/api/login_seq/start", body); } catch(e){ return toast(e.message); }
-  LSEQ.slug = null; LSEQ.headKey = null; renderLoginSeqLoop();
-}
-function stopLseqTimer(){ if(LSEQ.timer){ clearTimeout(LSEQ.timer); LSEQ.timer = null; } }
-async function renderLoginSeqLoop(){
-  let st; try { st = await api("/api/login_seq/state"); } catch(e){ stopLseqTimer(); return; }
-  renderLoginSeq(st);
-  stopLseqTimer();
-  if(st.running && dlg.open) LSEQ.timer = setTimeout(renderLoginSeqLoop, 1500);
-}
-function lseqListHTML(st){
-  const cur = st.current;
-  return st.items.map(x=>`<div class="prow"><span class="nm">${x.slug===cur?.slug?"▶ <b>":""}${esc(x.name)}${x.slug===cur?.slug?"</b>":""}
-      ${x.has_pw?'<span class="small" style="color:#2a7">· đã lưu MK</span>':""}</span>
-      <span class="small ${x.status==='logged'?'':'muted'}" style="color:${x.status==='logged'?'#2a7':x.status==='not_logged'?'#c33':'var(--muted)'}">${lseqStatusText[x.status]||x.status}</span></div>`).join("");
-}
-function renderLoginSeq(st){
-  $("#dlgTitle").textContent = "Đăng nhập tuần tự từng nick";
-  const cur = st.current;
-  const curSlug = cur?.slug || null;
-  // Khoá phần đầu theo nick + trạng thái: chỉ dựng lại khi đổi nick → KHÔNG xoá chữ đang paste ở ô mật khẩu
-  const headKey = st.running ? ("run:" + curSlug) : "done";
-  if(headKey === LSEQ.headKey){
-    const le = $("#lseqList"); if(le) le.innerHTML = lseqListHTML(st);
-    const ce = $("#lseqCount"); if(ce) ce.textContent = `${st.done}/${st.total}`;
-    LSEQ.slug = curSlug; return;
-  }
-  LSEQ.headKey = headKey;
-  let head;
-  if(st.running && cur){
-    head = `<div class="card" style="background:var(--bg); margin:0 0 10px">
-        <div style="font-size:15px">Đang mở: <b>${esc(cur.name)}</b> <span class="small muted">(<span id="lseqCount">${st.done}/${st.total}</span>)</span></div>
-        <div class="small muted" style="margin:6px 0">Đăng nhập Facebook trong cửa sổ Chrome vừa mở. Xong xuôi thì <b>đóng cửa sổ Chrome đó</b> — tool sẽ tự mở nick kế tiếp. (Hoặc bấm "Nick kế tiếp" bên dưới.)</div>
-        <div style="display:flex; gap:6px; align-items:center; margin-top:8px">
-          <input type="text" id="lpw" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${cur.has_pw?'(đã có — gõ để thay)':'paste mật khẩu nick này (tuỳ chọn)'}" style="flex:1; min-width:0">
-          <button class="b sm" onclick="saveLoginPw()">Lưu mật khẩu</button>
-        </div>
-        <div class="small muted" style="margin-top:4px">Mật khẩu lưu vào Credential Manager của Windows để dùng khi FB đòi nhập lại; không bắt buộc, không ghi ra log.</div>
-        <div style="display:flex; gap:6px; margin-top:10px">
-          <button class="b sm primary" onclick="lseqCmd('next')">Nick kế tiếp ▶</button>
-          <button class="b sm" onclick="lseqCmd('skip')">Bỏ qua nick này</button>
-          <button class="b sm" onclick="lseqCmd('stop')">Dừng</button>
-        </div></div>`;
-  } else {
-    const n = st.items.filter(x=>x.status==='logged').length;
-    head = `<div class="card" style="background:var(--bg); margin:0 0 10px">
-        <div><b>Xong.</b> Đã đăng nhập ${n}/${st.total} nick.</div>
-        <div style="margin-top:8px"><button class="b sm primary" onclick="openSync()">Về hộp đồng bộ</button>
-          <button class="b sm" onclick="startLoginSeq()">Chạy lại các nick chưa xong</button></div></div>`;
-  }
-  $("#dlgBody").innerHTML = head + `<div id="lseqList" class="plist" style="max-height:300px">${lseqListHTML(st)}</div>`;
-  $("#dlgFoot").innerHTML = `<button class="b" onclick="openSync()">Đóng</button>`;
-  LSEQ.slug = curSlug;
-}
-async function saveLoginPw(){
-  const el = $("#lpw"); const pw = el ? el.value : ""; const slug = LSEQ.slug;
-  if(!slug) return; if(!pw) return toast("Chưa nhập mật khẩu");
-  try { await api("/api/passwords", {set: {[slug]: pw}}); el.value = ""; toast("Đã lưu mật khẩu vào Credential Manager"); }
-  catch(e){ toast(e.message); }
-}
-async function lseqCmd(cmd){
-  try { await api("/api/login_seq/"+cmd, {}); } catch(e){ return toast(e.message); }
-  if(cmd==="stop") toast("Đã dừng"); renderLoginSeqLoop();
-}
-async function doneCopy(slug){ try { await api("/api/profile/close", {slug}); } catch(e){} toast("Đã đóng bản chép — đang kiểm tra lại"); openSync(); }
-async function runSyncWinImport(){
-  try { await api("/api/sync/run", {slugs: [], import_new: true, retry: false}); } catch(e){ return toast(e.message); }
-  const go = $("#syncGo"); if(go){ go.disabled = true; go.textContent = "Đang chép…"; }
-  const poll = async () => { const p = await api("/api/sync/progress");
-    if(p.running) return setTimeout(poll, 1000);
-    toast("Chép xong — đăng nhập Facebook cho các profile mới"); loadProfiles(); openSync(); };
-  poll();
-}
 async function deleteProfile(slug){
   const p = PROFILES.find(x=>x.slug===slug); const name = p ? p.name : slug;
   if(!confirm(`Xoá hẳn bản chép profile "${name}"?\n\n• Thư mục Chrome của BẢN CHÉP này bị xoá khỏi đĩa.\n• KHÔNG ảnh hưởng Chrome hằng ngày của bạn.\n• Các job cũ của profile vẫn nằm trong Nhật ký nhưng sẽ không mở lại được profile này.\n\nMuốn dùng lại thì "Đồng bộ → Chép profile mới".`)) return;
@@ -989,38 +904,30 @@ function readVias(keepEmpty){
 }
 $("#viaAdd").onclick = () => { const v = readVias(true); v.push({url:"",id:"",name:""}); renderVias(v);
   const ins = $("#viaList").querySelectorAll("input"); ins[ins.length-1].placeholder = "https://www.facebook.com/..."; ins[ins.length-1].focus(); };
-$("#nameLists").innerHTML = Object.entries(NAME_GROUPS).map(([key, title]) =>
-  `<details><summary>${title}</summary><div class="name-lists">
-    <div class="field"><label for="list-${key}">Chrome · Tiếng Việt {chu} <span class="muted small"></span></label>
-      <textarea id="list-${key}" name="${key}" rows="7"></textarea></div>
-    <div class="field"><label for="list-${key}_en">ixBrowser · Tiếng Anh {en} <span class="muted small"></span></label>
-      <textarea id="list-${key}_en" name="${key}_en" rows="7"></textarea></div>
-  </div></details>`).join("");
-const nameLists = [...$("#nameLists").querySelectorAll("textarea")];
 function loadSettingsForm(s){
   renderVias(s.vias); fillCatSelect("#sCat", s, s.category); fillCatSelect("#cat", s, s.category);
-  $("#sCats").value=(s.categories||[]).join("\n"); $("#catCount").textContent=`(${(s.categories||[]).length} hạng mục)`; $("#sAvatar").value=s.avatar_dir; const ac=$("#avatarCount"); if(ac) ac.textContent = s.avatar_count!=null ? `— tool đọc được ${s.avatar_count} ảnh` : ""; $("#sConc").value=s.concurrency;
+  $("#sCats").value=(s.categories||[]).join("\n"); $("#catCount").textContent=`(${(s.categories||[]).length} hạng mục)`; $("#sAvatar").value=s.avatar_dir; $("#sConc").value=s.concurrency;
   $("#sPrefetch").value=s.prefetch; $("#sMaxWin").value=s.max_windows; $("#sMinRam").value=s.min_free_ram;
   $("#sStartMin").value=s.start_delay_min; $("#sStartMax").value=s.start_delay_max;
   $("#sStepMin").value=s.step_delay_min; $("#sStepMax").value=s.step_delay_max;
   $("#sTypeMin").value=s.type_min_ms; $("#sTypeMax").value=s.type_max_ms;
   $("#sClose").checked=s.close_chrome; $("#sAuto").checked=s.auto_next; $("#sAutoPw").checked=!!s.auto_password; $("#pfN").textContent = s.prefetch;
   $("#sMaxPer").value=s.max_per_name; $("#capN").textContent=s.max_per_name; $("#sCooldown").value=s.page_cooldown_days;
-  for(const field of nameLists){
-    const list = s[field.name] || [];
-    field.value = list.join("\n");
-    field.labels[0].querySelector("span").textContent = `(${list.length} tên)`;
-  }
+  $("#sHubInt").value=s.hub_interval; $("#sHubAlert").checked=!!s.hub_alert;
+  $("#sVerAuto").checked=!!s.verify_auto; $("#sVerFrom").value=s.verify_from; $("#sVerTo").value=s.verify_to; $("#sVerEvery").value=s.verify_every_h;
+  $("#sBirds").value=(s.birds||[]).join("\n"); $("#birdCount").textContent=`(${(s.birds||[]).length} tên)`;
+  $("#sBirdsEn").value=(s.birds_en||[]).join("\n"); $("#birdEnCount").textContent=`(${(s.birds_en||[]).length} tên)`;
 }
 $("#sSave").onclick = async () => {
   try { const s = await api("/api/settings", {vias:readVias(), category:$("#sCat").value, categories:$("#sCats").value.split("\n"), avatar_dir:$("#sAvatar").value,
       concurrency:+$("#sConc").value, prefetch:+$("#sPrefetch").value, max_windows:+$("#sMaxWin").value, min_free_ram:+$("#sMinRam").value,
       close_chrome:$("#sClose").checked, auto_next:$("#sAuto").checked, auto_password:$("#sAutoPw").checked, max_per_name:+$("#sMaxPer").value,
-      page_cooldown_days:+$("#sCooldown").value,
+      page_cooldown_days:+$("#sCooldown").value, hub_interval:+$("#sHubInt").value, hub_alert:$("#sHubAlert").checked,
+      verify_auto:$("#sVerAuto").checked, verify_from:+$("#sVerFrom").value, verify_to:+$("#sVerTo").value, verify_every_h:+$("#sVerEvery").value,
       start_delay_min:+$("#sStartMin").value, start_delay_max:+$("#sStartMax").value,
       step_delay_min:+$("#sStepMin").value, step_delay_max:+$("#sStepMax").value,
       type_min_ms:+$("#sTypeMin").value, type_max_ms:+$("#sTypeMax").value,
-      ...Object.fromEntries(nameLists.map(field => [field.name, field.value.split("\n")]))});
+      birds:$("#sBirds").value.split("\n"), birds_en:$("#sBirdsEn").value.split("\n")});
     STATE.settings = s; loadSettingsForm(s); toast("Đã lưu cài đặt"); } catch(e){ toast(e.message); }
 };
 
@@ -1064,6 +971,171 @@ async function refresh(){
   $("#qFailed").innerHTML = table(failed, "failed", "Không có job lỗi.");
   renderConfirm(); renderLog();
 }
+// ---------- tab Via (hub theo dõi via)
+let HUB = null, hubFolder = "__all", hubView = "via", hubState = null, hubSel = new Set();
+const FBL = {ok:"Còn phiên", session:"Phiên tạm", logged_out:"Văng", checkpoint:"Checkpoint", unknown:"Chưa rõ"};
+const VERIFY_FRESH_H = 36;   // Kiểm tra thật trong 36 giờ qua → coi là đã xác minh
+const verifiedOk = v => v.verify_state === "ok" && v.verify_at && (Date.now() - new Date(v.verify_at.replace(" ","T"))) < VERIFY_FRESH_H*3600e3;
+function ago(ts){
+  if(!ts) return "";
+  const d = (Date.now() - new Date(ts.replace(" ","T")).getTime())/1000;
+  if(isNaN(d)) return ts;
+  if(d < 60) return "vừa xong"; if(d < 3600) return Math.floor(d/60) + " phút trước";
+  if(d < 86400) return Math.floor(d/3600) + " giờ trước"; return Math.floor(d/86400) + " ngày trước";
+}
+const dm = ts => ts ? ts.slice(8,10) + "/" + ts.slice(5,7) + " " + ts.slice(11,16) : "";
+async function hubLoad(){
+  try { HUB = await api("/api/hub"); } catch(e){ return; }
+  const bad = HUB.vias.filter(v => ["logged_out","checkpoint"].includes(v.fb_state)).length;
+  $("#bHub").textContent = bad || "";
+  const busy = document.activeElement && document.activeElement.closest && document.activeElement.closest("#hubBar select");
+  if($("#tab-hub").classList.contains("active") && !busy) hubRender();
+}
+function hubVisibleVias(){
+  const q = $("#hubSearch").value.trim().toLowerCase();
+  return HUB.vias.filter(v =>
+    (hubFolder === "__all" || (hubFolder === "__none" ? !v.folder : v.folder === hubFolder)) &&
+    (!hubState || (hubState === "open" ? v.chrome !== "off" : hubState === "verified" ? verifiedOk(v) : v.fb_state === hubState)) &&
+    (!q || [v.name, v.slug, v.uid, ...(v.tags||[])].some(x => String(x||"").toLowerCase().includes(q))));
+}
+function hubRender(){
+  const V = HUB.vias, cnt = k => V.filter(v => v.fb_state === k).length;
+  const stats = [[null,"Tổng via",V.length],["ok","Còn phiên (cookie)",cnt("ok")],["verified","Đã xác minh 36 giờ",V.filter(verifiedOk).length],
+    ["logged_out","Văng",cnt("logged_out")],["checkpoint","Checkpoint",cnt("checkpoint")],["session","Phiên tạm",cnt("session")],
+    ["open","Chrome đang mở",V.filter(v=>v.chrome!=="off").length]];
+  $("#hubStats").innerHTML = stats.map(([k,l,n]) => `<div class="stat ${hubState===k?"active":""} ${["logged_out","checkpoint"].includes(k)&&n?"bad":""}"
+      onclick="hubSetState(${k===null?"null":`'${k}'`})"><b>${n}</b><span>${l}</span></div>`).join("");
+  const fc = f => V.filter(v => f === "__all" ? true : f === "__none" ? !v.folder : v.folder === f).length;
+  $("#hubFolders").innerHTML = [["__all","Tất cả"],["__none","Chưa xếp"],...HUB.folders.map(f=>[f,f])].map(([k,l]) =>
+    `<div class="fold ${hubFolder===k?"active":""}" onclick="hubSetFolder('${esc(k)}')">📁 ${esc(l)}<span class="n">${fc(k)}</span>
+      ${k.startsWith("__")?"":`<button class="x" title="Xoá thư mục (via trong đó về Chưa xếp)" onclick="event.stopPropagation(); hubDelFolder('${esc(k)}')">✕</button>`}</div>`).join("");
+  document.querySelectorAll("#hubView button").forEach(b => b.classList.toggle("active", b.dataset.v === hubView));
+  const vis = hubVisibleVias(), visSlugs = new Set(vis.map(v=>v.slug));
+  [...hubSel].forEach(s => { if(!HUB.vias.some(v=>v.slug===s)) hubSel.delete(s); });
+  if(hubView === "via"){
+    const opts = HUB.folders.map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join("");
+    $("#hubBar").innerHTML = `<label><input type="checkbox" ${vis.length && vis.every(v=>hubSel.has(v.slug))?"checked":""} onchange="hubSelAll(this.checked)"> Chọn tất cả (${vis.length})</label>
+      <button class="b sm primary" ${hubSel.size?"":"disabled"} onclick="hubVerify([...hubSel])" title="Mở ở nền, tải 1 trang Facebook xem nick còn sống không, rồi đóng">✔ Kiểm tra thật đã chọn (${hubSel.size})</button>
+      <button class="b sm" ${hubSel.size?"":"disabled"} onclick="hubScan([...hubSel])">🔍 Quét sâu đã chọn</button>
+      <select class="sel" ${hubSel.size?"":"disabled"} onchange="hubMove(this.value); this.value=''"><option value="">Chuyển thư mục…</option>${opts}
+        <option value="__none">(bỏ khỏi thư mục)</option><option value="__new">+ Thư mục mới…</option></select>
+      <span class="spacer"></span><span class="muted">Kiểm tra nhẹ (cookie): ${HUB.last_run ? ago(HUB.last_run) : "đang chạy lần đầu…"} · mỗi ${HUB.interval} giây
+        · Kiểm tra thật tự động: ${HUB.verify.auto ? `<b>bật</b>, ${HUB.verify.from}h–${HUB.verify.to}h, mỗi via ~${HUB.verify.every_h} giờ/lần` : "<b>tắt</b>"}</span>`;
+    $("#hubTable").innerHTML = vis.length ? `<table><thead><tr><th></th><th>Trạng thái</th><th>Tài khoản</th><th>UID</th><th>Trình duyệt</th>
+      <th title="Cookie trên máy">Cookie</th><th title="Mở Facebook thật để xem nick còn sống">Kiểm tra thật</th><th>Quét sâu</th><th>TK QC</th><th>Page</th><th>Tag</th><th></th></tr></thead><tbody>${vis.map(hubRow).join("")}</tbody></table>`
+      : `<div class="empty">Không có via nào khớp bộ lọc.</div>`;
+  } else {
+    $("#hubBar").innerHTML = `<span class="muted">Dữ liệu từ lần Quét sâu gần nhất của mỗi via (đọc giao diện, không dùng API). Via chưa quét sẽ không có ở đây.</span>`;
+    const q = $("#hubSearch").value.trim().toLowerCase();
+    const okVia = new Set(HUB.vias.filter(v => (hubFolder === "__all" || (hubFolder === "__none" ? !v.folder : v.folder === hubFolder))).map(v=>v.slug));
+    const rows = (hubView === "acc" ? HUB.accounts : HUB.pages).filter(r => okVia.has(r.slug) &&
+      (!q || [r.via, r.name, r.id, r.delegate_id].some(x => String(x||"").toLowerCase().includes(q))));
+    const shown = rows.slice(0, 500);
+    $("#hubTable").innerHTML = !rows.length ? `<div class="empty">Chưa có dữ liệu — chọn via ở tab VIA rồi bấm Quét sâu.</div>` : hubView === "acc"
+      ? `<table><thead><tr><th>Via</th><th>Tài khoản QC</th><th>ID</th><th>Đối tượng đã lưu</th><th>Ghi chú</th><th>Quét lúc</th></tr></thead><tbody>${shown.map(r=>`<tr>
+          <td>${esc(r.via)}</td><td><b>${esc(r.name)}</b></td><td class="uid" onclick="copy('${esc(r.id)}')">${esc(r.id)}</td><td>${r.audiences}</td>
+          <td class="small ${r.error?"err":"muted"}">${esc(r.error||"")}</td><td class="small muted">${esc(dm(r.scanned_at))}</td></tr>`).join("")}</tbody></table>`
+      : `<table><thead><tr><th>Via</th><th>Page</th><th>ID</th><th>Delegate ID</th><th>Quét lúc</th></tr></thead><tbody>${shown.map(r=>`<tr>
+          <td>${esc(r.via)}</td><td><b>${esc(r.name)}</b></td><td class="uid" onclick="copy('${esc(r.id)}')">${esc(r.id||"")}</td>
+          <td class="uid" onclick="copy('${esc(r.delegate_id||"")}')">${esc(r.delegate_id||"—")}</td><td class="small muted">${esc(dm(r.scanned_at))}</td></tr>`).join("")}</tbody></table>`
+        + (rows.length > shown.length ? `<div class="small muted" style="margin-top:6px">Hiện 500/${rows.length} dòng — gõ ô tìm để lọc.</div>` : "");
+  }
+  const KIND = {verify:"Kiểm tra thật", scan:"Quét sâu"};
+  const cur = HUB.current, q = HUB.tasks;
+  $("#hubScan").innerHTML = (cur || q.length || HUB.scan_log.length) ? `<details ${cur||q.length?"open":""}><summary class="small"><b>Hàng việc (Kiểm tra thật / Quét sâu)</b>
+      ${cur?` — đang ${KIND[cur.kind]} <b>${esc(cur.slug)}</b>${cur.auto?" (tự động)":""}`:""}
+      ${!cur && q.length && HUB.runner_busy ? " — chờ tool chạy xong job tạo Page / mời via" : ""}
+      ${q.length?` · chờ ${q.length}: ${q.slice(0,8).map(t=>esc(t.slug)+" ("+KIND[t.kind]+")").join(", ")}${q.length>8?"…":""}
+      <button class="b sm danger" onclick="hubCancelScan()">Huỷ hàng chờ</button>`:""}</summary>
+      <div class="card" style="background:var(--bg); margin:6px 0 0; max-height:220px; overflow:auto">${HUB.scan_log.slice().reverse().map(l=>`<div class="ev">${esc(l)}</div>`).join("")||"…"}</div></details>` : "";
+}
+function hubRow(v){
+  const br = v.source === "ix" ? "ixBrowser" : "Chrome";
+  const ch = v.chrome === "open" ? (v.tabs ? `🟢 đang mở · ${v.tabs} tab` : `🟢 chạy nền, 0 cửa sổ`)
+    : v.chrome === "open_nocdp" ? "🟡 mở, không có cổng debug" : v.chrome === "manual" ? "🟡 đang mở tay trong ix" : "⚪ đóng";
+  const t = v.task || "";
+  const scan = t === "scan_running" ? "⏳ đang quét…" : t === "scan_queued" ? "🕒 trong hàng"
+    : v.scanned_at ? `<span title="${esc(v.scanned_at)}">${ago(v.scanned_at)}</span>` : `<span class="muted">chưa quét</span>`;
+  const VS = {ok:"✅ còn sống", logged_out:"❌ văng", checkpoint:"⛔ checkpoint", error:"⚠️ lỗi kiểm tra"};
+  let ver = t === "verify_running" ? "⏳ đang kiểm tra…" : t === "verify_queued" ? "🕒 trong hàng"
+    : v.verify_at ? `<span title="${esc(v.verify_at)}${v.verify_detail?" — "+esc(v.verify_detail):""}">${VS[v.verify_state]||esc(v.verify_state)}</span><div class="muted">${ago(v.verify_at)}</div>`
+    : `<span class="muted">chưa kiểm tra</span>`;
+  if(HUB.verify.auto && v.next_verify && ["ok","session","unknown"].includes(v.fb_state) && !t)
+    ver += `<div class="muted" title="Lịch Kiểm tra thật tự động">lịch ${esc(dm(v.next_verify))}</div>`;
+  const pages = `${v.n_pages_made} tạo` + (v.n_pages_scan != null ? ` · ${v.n_pages_scan} quản lý` : "");
+  const tags = (v.tags||[]).map((x,i)=>`<span class="chip">${esc(x)}<button class="tagx" title="Bỏ tag" onclick="hubTagDel('${esc(v.slug)}',${i})">×</button></span>`).join("")
+    + `<button class="addtag" onclick="hubTagAdd('${esc(v.slug)}')">+</button>`;
+  const bad = ["logged_out","checkpoint","session"].includes(v.fb_state);
+  let acts = `<button class="b sm" onclick="hubVerify(['${esc(v.slug)}'])" ${t?"disabled":""} title="Mở ở nền, tải 1 trang Facebook, đóng">Kiểm tra thật</button>
+    <button class="b sm" onclick="hubScan(['${esc(v.slug)}'])" ${t?"disabled":""}>Quét</button>`;
+  if(v.source !== "ix") acts = `<button class="b sm" onclick="openCopy('${esc(v.slug)}')">Mở</button> ` + acts
+    + (bad ? ` <button class="b sm" title="Chép cookie đăng nhập từ Chrome chính sang bản chép" onclick="hubSync('${esc(v.slug)}')">Đồng bộ</button>` : "");
+  acts += ` <button class="b sm" title="Lịch sử via này" onclick="hubHistory('${esc(v.slug)}')">🕘</button>`;
+  const label = v.fb_state === "ok" ? (verifiedOk(v) ? "Còn sống ✓" : "Còn phiên") : (FBL[v.fb_state]||esc(v.fb_state));
+  const sub = v.fb_state === "ok" && !verifiedOk(v) ? `<div class="small muted">chưa xác minh</div>` : "";
+  return `<tr><td><input type="checkbox" ${hubSel.has(v.slug)?"checked":""} onchange="hubToggle('${esc(v.slug)}', this.checked)"></td>
+    <td><span class="fbs ${esc(v.fb_state)}">${label}</span>${sub}
+      ${v.fb_detail?`<div class="small ${bad?"err":"muted"}">${esc(v.fb_detail)}</div>`:""}
+      ${v.changed_at?`<div class="small muted" title="${esc(v.changed_at)}">từ ${ago(v.changed_at)}</div>`:""}</td>
+    <td><b>${esc(v.name)}</b><div class="small muted">${esc(v.slug)}${v.folder?` · 📁 ${esc(v.folder)}`:""}</div></td>
+    <td>${v.uid?`<span class="uid" title="Bấm để chép" onclick="copy('${esc(v.uid)}')">${esc(v.uid)}</span>`:`<span class="muted" title="Có UID sau lần Kiểm tra thật / khi profile đang mở có tab">—</span>`}</td>
+    <td class="small">${br}<div>${ch}</div></td>
+    <td class="small">${v.fb_since?`có từ ${esc(dm(v.fb_since))}`:"—"}<div class="muted">đọc ${ago(v.light_at)}</div></td>
+    <td class="small">${ver}</td>
+    <td class="small">${scan}</td>
+    <td>${v.n_accounts ?? "—"}</td><td class="small">${pages}</td>
+    <td>${tags}</td><td class="acts">${acts}</td></tr>`;
+}
+function hubSetState(k){ hubState = hubState === k ? null : k; hubRender(); }
+function hubSetFolder(k){ hubFolder = k; hubRender(); }
+function hubToggle(s, on){ if(on) hubSel.add(s); else hubSel.delete(s); hubRender(); }
+function hubSelAll(on){ hubVisibleVias().forEach(v => on ? hubSel.add(v.slug) : hubSel.delete(v.slug)); hubRender(); }
+document.querySelectorAll("#hubView button").forEach(b => b.onclick = () => { hubView = b.dataset.v; hubRender(); });
+$("#hubSearch").oninput = () => HUB && hubRender();
+async function hubRefresh(){ await api("/api/hub/refresh", {}); toast("Đang kiểm tra lại mọi via…"); setTimeout(hubLoad, 1500); }
+async function hubScan(slugs){
+  try { const r = await api("/api/hub/scan", {slugs});
+    toast(`Đã thêm ${r.added.length} via vào hàng Quét sâu` + (r.skipped.length ? ` · bỏ qua ${r.skipped.length} (${r.skipped.map(x=>x.slug+": "+x.why).join(", ")})` : ""));
+    hubSel.clear(); hubLoad(); } catch(e){ toast(e.message); }
+}
+async function hubCancelScan(){ const r = await api("/api/hub/scan/cancel", {}); toast(`Đã huỷ ${r.removed} việc trong hàng chờ`); hubLoad(); }
+async function hubVerify(slugs){
+  try { const r = await api("/api/hub/verify", {slugs});
+    toast(`Đã thêm ${r.added.length} via vào hàng Kiểm tra thật` + (r.skipped.length ? ` · bỏ qua ${r.skipped.length} (${r.skipped.map(x=>x.slug+": "+x.why).join(", ")})` : ""));
+    hubSel.clear(); hubLoad(); } catch(e){ toast(e.message); }
+}
+async function hubAddFolder(){ const n = prompt("Tên thư mục mới:"); if(!n) return; try { await api("/api/hub/folder", {add:n}); hubLoad(); } catch(e){ toast(e.message); } }
+async function hubDelFolder(n){ if(!confirm(`Xoá thư mục "${n}"? Via trong đó chuyển về "Chưa xếp".`)) return;
+  await api("/api/hub/folder", {delete:n}); if(hubFolder===n) hubFolder="__all"; hubLoad(); }
+async function hubMove(f){
+  if(!f) return;
+  if(f === "__new"){ f = prompt("Tên thư mục mới:"); if(!f) return; }
+  await api("/api/hub/move", {slugs:[...hubSel], folder: f === "__none" ? "" : f}); toast("Đã chuyển thư mục"); hubSel.clear(); hubLoad();
+}
+async function hubTagAdd(slug){
+  const t = prompt("Thêm tag (vd. chạy qc, cần nghỉ, BM chính):"); if(!t) return;
+  const v = HUB.vias.find(x=>x.slug===slug); await api("/api/hub/tags", {slug, tags:[...(v.tags||[]), t]}); hubLoad();
+}
+async function hubTagDel(slug, i){
+  const v = HUB.vias.find(x=>x.slug===slug); const tags = (v.tags||[]).filter((_,k)=>k!==i);
+  await api("/api/hub/tags", {slug, tags}); hubLoad();
+}
+async function hubSync(slug){
+  try { await api("/api/sync/run", {slugs:[slug], retry:true}); toast("Đang chép cookie từ Chrome chính — xem kết quả ở nút 🔄 Đồng bộ (tab Chọn profile)");
+    setTimeout(hubRefresh, 4000); } catch(e){ toast(e.message); }
+}
+async function hubHistory(slug){
+  $("#dlgTitle").textContent = slug ? "Lịch sử via " + slug : "Lịch sử via (mọi profile)";
+  $("#dlgBody").innerHTML = `<div class="empty">Đang tải…</div>`; $("#dlgFoot").innerHTML = ""; if(!dlg.open) dlg.showModal();
+  const ev = await api("/api/hub/events" + (slug ? "?slug=" + encodeURIComponent(slug) : ""));
+  $("#dlgBody").innerHTML = ev.length ? ev.map(e => `<div class="ev"><span class="ts">${esc(dm(e.at))}</span>${slug?"":`<b>${esc(e.name||e.slug)}</b> · `}${esc(e.detail)}</div>`).join("")
+    : `<div class="empty">Chưa có sự kiện. Lịch sử ghi khi via đổi trạng thái (đăng nhập ↔ văng / checkpoint) hoặc khi quét sâu.</div>`;
+}
+async function hubTestAlert(){ try { await api("/api/hub/test_alert", {}); toast("Đã gửi tin thử qua Telegram"); } catch(e){ toast(e.message); } }
+let hubTick = 0;   // tab Via đang mở: 5 giây/lần; tab khác: 30 giây/lần (cho huy hiệu số via lỗi)
+setInterval(() => { hubTick++; if($("#tab-hub").classList.contains("active") || hubTick % 6 === 0) hubLoad(); }, 5000);
+hubLoad();
+
 loadProfiles(); refresh(); setInterval(refresh, 2000);
 </script>
 </body>

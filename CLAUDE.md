@@ -33,11 +33,10 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   được chép sang `/Users/mac/Documents/AutoCampSet/chrome_profiles/<slug>/Default` (bỏ cache), sổ `profiles.json` ghi
   slug → tên hiển thị, profile gốc, **cổng CDP cố định** (từ 9301). Worker/session khác: `ensure_running("TK 36")` → URL CDP
   → `connect_over_cdp` (tự mở Chrome nếu chưa chạy; nhận tên hiển thị, slug hoặc "Profile 11").
-  Lệnh: `python -m autocamp.profiles list | import --all | import "<tên>" | open <tên> | close <tên> | delete <tên> | names`.
-  ĐỔI TÊN profile trong Chrome hằng ngày (2026-12-19): `profiles.sync_names()` đọc tên mới theo `source` → cập nhật
-  `profiles.json` + Local State của bản chép (bỏ qua nếu bản chép đang mở) + `jobs.profile_name` (`db.rename_profile`);
-  SLUG GIỮ NGUYÊN. Tự chạy khi tải danh sách profile (tối đa 1 lần/10 giây) và khi mở hộp Đồng bộ; CLI `names`.
+  Lệnh: `python -m autocamp.profiles list | import --all | import "<tên>" | open <tên> | close <tên> | delete <tên>`.
   `import` đòi thoát hẳn Chrome hằng ngày. Bản chép tách khỏi bản gốc (đăng nhập lại ở bên này không ảnh hưởng bên kia).
+  MỖI dòng Chrome ở tab Chọn profile có nút **Mở** (mở bản chép profile BẤT KỲ để đăng nhập/kiểm tra, `openCopy` →
+  `/api/profile/open` → `ensure_running`; ix mở trong app ixBrowser nên không có nút này, 2026-12-26) và nút ✕ xoá.
   XOÁ profile (`profiles.delete` / nút ✕ đỏ trên mỗi dòng Chrome ở tab Chọn profile / `POST /api/profile/delete`, 2026-11-18):
   bỏ khỏi sổ + xoá thư mục bản chép trong ROOT, KHÔNG đụng Chrome hằng ngày; đang mở cửa sổ Chrome hoặc đang chạy job →
   từ chối; hồ sơ ixBrowser KHÔNG xoá ở đây (xoá trong app ix). Job cũ vẫn ở Nhật ký nhưng không mở lại được profile.
@@ -46,7 +45,10 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   c_user+xs; tự Thử lại job lỗi "đăng xuất/checkpoint". CHÉP PROFILE MỚI theo LỰA CHỌN (2026-11-18): hộp Đồng bộ liệt kê
   từng profile mới trong Chrome hằng ngày, TICK cái nào chép cái đó (nút Chọn tất cả/Bỏ chọn), không bắt buộc chép hết;
   `import_new(only=set(khoá nguồn))` / API `import_sources` (vẫn nhận `import_new=True` = chép tất cả). Vẫn cần thoát hẳn
-  Chrome hằng ngày để chép (file copy nguyên profile). FB làm mới cookie `xs`
+  Chrome hằng ngày để chép (file copy nguyên profile). ĐỒNG BỘ TÊN (2026-12-15): mỗi lần dò lại (mở hộp Đồng bộ / nút
+  Dò lại / `profiles sync` không tên) → `profiles.sync_names()` so tên hiển thị bản chính với sổ, khác thì đổi tên trong sổ
+  + `Local State` bản chép (bản chép đang mở → để lần dò sau), GIỮ slug/cổng/mật khẩu Keychain; `db.rename_profile` đổi
+  `profile_name` các job CHƯA `done` (Nhật ký Page đã tạo giữ tên cũ); hộp Đồng bộ hiện mục "✏️ Đã đổi tên". FB làm mới cookie `xs`
   thường xuyên → "bản chính mới hơn" không có nghĩa bản chép văng (chỉ tick sẵn khi tool đang báo nick văng).
   BẪY: đăng nhập FB không "ghi nhớ" → `c_user`/`xs` là cookie PHIÊN (is_persistent=0) → Chrome bản chép xoá ngay khi khởi
   động → chép xong vẫn đăng xuất (vd. 31/8 Via Cổ, 2026-11-11). `sync_cookies` tự đổi cookie phiên *.facebook.com sang lưu
@@ -72,22 +74,16 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   mời tay ngoài tool) → ghi nhận, KHÔNG mời lại; đủ 2 via thì job xong, đóng nick, sang nick kế tiếp (`fb.access_state`).
   Chạy TUẦN TỰ (người dùng chốt): mỗi lúc 1 profile, xong/lỗi → đóng Chrome profile đó (kể cả cửa sổ mở sẵn) rồi mới
   sang profile tiếp; mở via xong chờ ngẫu nhiên 10–20 giây; trước mỗi thao tác chính nghỉ ngẫu nhiên 3,5–6,5 giây (thao tác phụ: chọn gợi ý, bật công tắc, chuyển trang… = 60%), gõ TỪNG ký tự với độ trễ ngẫu nhiên riêng 150–200 ms (`fb.type_human`; tất cả ở Cài đặt). Ước tính (chưa tính FB tải trang): pha 1 ≈ 1 phút 35 – 2 phút 21/Page; pha 2 ≈ 1 phút 19 – 1 phút 55/nick (2 via, chưa tính lúc bạn xác nhận mật khẩu). Lỗi/checkpoint → hàng lỗi (+ ảnh). LỖI KHI TẠO PAGE (FB báo tạo quá nhiều / lỗi chung / checkpoint) → pha 1 TỰ DỪNG ngay (`runner._halt_create`: tắt `create_on`, giữ `create_stop` = ĐÚNG câu lỗi FB → banner đỏ ⛔ trên web + ghi nhật ký), KHÔNG chạy tiếp profile khác; bấm "Chạy pha 1" lại để xoá trạng thái và tiếp tục (người dùng chốt 2026-11-17). Hàng chờ pha 2 có TICK CHỌN + nút "Bỏ khỏi hàng chờ" (ready_grant→done, GIỮ Page trong nhật ký; vd. đã mời tay — `db.skip_grant`, bỏ nhiều cùng lúc). Tab **Nhật ký Page**: popup tên/ID/delegate/via/thời gian tạo + đánh dấu đã dùng; Page chưa mời đủ 2 via có nút "Chạy pha 2" (`db.requeue_grant` → ready_grant, rồi bấm chạy ở tab Mời via). DB `data/page_factory.db`; Page tạo xong tự vào `data/pages.db`.
-  Cờ `page_created` → không bao giờ tạo trùng. Thêm (2026-12-19): cột `pre_pages` (ID Page cùng tên có sẵn trước lần
-  bấm Tạo đầu tiên) + `create_clicked` (ghi ngay TRƯỚC cú bấm Tạo Trang) → Thử lại job đã bấm Tạo rồi bị ngắt
-  (Chrome đóng / checkpoint) mà thấy Page cùng tên mới → dùng Page đó, không tạo lại (DB cũ: suy từ nhật ký events).
-  Chrome/tab bị đóng giữa chừng (`fb.is_closed_error`) → lỗi tiếng Việt dễ hiểu, không in traceback.
-  Checkpoint → `fb.blocked_detail` chờ trang tải xong (khung xám vài giây) rồi mới chụp + ghi vài dòng FB báo vào lỗi.
-  Chỉ 1 bản tool chạy: khoá `data/page_factory.lock` (nhấp đúp 2 lần → bản sau chờ rồi chỉ mở trình duyệt). FB có 2 mẫu form tạo Trang ("Tên Trang" / "Tên Trang (bắt buộc)");
+  Cờ `page_created` → không bao giờ tạo trùng. FB có 2 mẫu form tạo Trang ("Tên Trang" / "Tên Trang (bắt buộc)");
   một số via (không phải tất cả) có thêm màn "Chọn loại Trang" sau khi tạo → tick **Doanh nghiệp**, chờ 5 giây, đóng popup che
   (hộp "Tạo mã PIN" Messenger…), bấm Tiếp/Tiếp tục (bị che → bấm bằng lệnh). Page bỏ dở thường không có trong menu chuyển
   trang → mở trang Page, bấm "Chuyển ngay". Page bỏ dở trình hướng dẫn: đóng hộp
   "Chào mừng bạn đến với Trang mới" (Dùng Trang) + bù avatar. ID Page dự phòng: `/pages/?category=your_pages` (ở nick cá nhân).
   Menu tài khoản = `role=dialog` có nút "Đăng xuất" (khung Messenger cũng là dialog).
   Hộp "Bạn đang ở chế độ ngủ" (nick bật giờ nghỉ, hiện ban đêm, che toàn trang) → tự bấm OK (`dismiss_blocking_popups`, gọi trong goto + trước thao tác chính).
-  Chọn nhóm Chim, Cá hoặc Động vật hoang dã châu Phi rồi chọn tên trong ô Mẫu tên.
-  Mỗi nhóm mặc định có 50 tên tiếng Việt cho Chrome ("Cá chép {chu}") và 50 tên tiếng Anh cho ixBrowser ("Lion {en}").
-  Có thể sửa từng danh sách và giới hạn số Page mỗi tên (mặc định 15) trong Cài đặt.
-  Tool bỏ qua số đã dùng, hiện ô Mẫu tên tiếp nếu còn profile trống và chặn tên trùng trên server.
+  Tên Page: ô Mẫu tên gợi ý 50 tên chim ("Chim chào mào {chu}" → một…mười lăm), mỗi tên tối đa 15 Page (Cài đặt);
+  profile ixBrowser gợi ý 50 tên chim tiếng Anh kiểu B ("Robin Bird {en}" → One…Fifteen); mẫu {en} chỉ điền dòng ix, {chu}
+  chỉ điền dòng Chrome; tự bỏ số đã dùng + cảnh báo nên bắt đầu từ số nào; thiếu số → ô mẫu tên thứ hai; server chặn tên trùng.
   GIÃN CÁCH tạo Page theo nick (Cài đặt `page_cooldown_days`, mặc định 6): thêm job mà nick có Page gần nhất trong Nhật ký
   < N ngày / đang có job chờ tạo / chọn 2 lần trong lượt → server trả 409 `cooldown` + danh sách → popup: tick bỏ nick hoặc
   "Vẫn tạo tất cả" (gửi lại với `force`). Danh sách profile có nhãn 🕒 số ngày từ Page gần nhất.
@@ -99,6 +95,26 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   Shopping & retail…). Đã chạy thật tạo Page tiếng Anh trên ix #13 (2026-11-10). Gặp chữ mới → thêm biến thể vào `T`.
   Nhận diện nick: cookie `c_user` = nick cá nhân, `i_user` = đang ở danh nghĩa Page.
   TỰ NHẬP MẬT KHẨU (người dùng tự viết & tự quản lý, 2026-11-11): `page_factory/auto_pw.py` (`confirm_reauth`) + `Runner._try_auto_password`, sau công tắc Cài đặt `auto_password` (MẶC ĐỊNH TẮT); mật khẩu ở Keychain macOS (service `autocampset-fb`, account = slug profile, cần `keyring` trong venv). Kết quả khác ok → quay về chờ xác nhận tay; `blocked` → checkpoint. Claude KHÔNG sửa/chạy thử phần này; khi Claude test pha 2 thì để công tắc TẮT. Ô NHẬP MẬT KHẨU ở tab Cài đặt (danh sách nick + ô mật khẩu, nút "Lưu mật khẩu vào Keychain") lưu thẳng vào Keychain qua `/api/passwords` (GET chỉ trả has_pw, KHÔNG trả mật khẩu; POST {set:{slug:pw}} → keyring; `-`=xoá); server không ghi mật khẩu ra log/DB/settings. CLI thay thế: `page_factory/luu_matkhau.py`.
+- **Tab Via (hub theo dõi via)** trong tool Tạo Page (2026-12-15, `page_factory/hub.py`, CHỈ ĐỌC, KHÔNG extension, KHÔNG
+  Graph API — người dùng chọn hướng CDP thay cho kiểu extension của AdsCheck Control Hub): luồng nền KIỂM TRA NHẸ mỗi
+  `hub_interval` giây (mặc định 60) cho mọi profile Chrome + ix, không mở Chrome: cookie trên đĩa (`profiles.fb_session`)
+  + Chrome đang mở có cổng debug → `/json/list` (tab ở /checkpoint… = Checkpoint) + `Storage.getCookies` qua WebSocket
+  tự viết (thư viện chuẩn) → UID c_user. Chrome chạy nền 0 cửa sổ → CDP không đọc được cookie, dùng cookie đĩa.
+  QUÉT SÂU (nút Quét / Quét đã chọn) = `autocamp.scan` lần lượt từng via, hub tự mở thì tự đóng; chỉ bắt đầu khi RUNNER
+  không chạy job; RUNNER coi via đang quét là bận (`external_busy`, tính vào max_windows). Bảng DB (page_factory.db):
+  `via_status`, `via_meta` (thư mục + tag), `via_folders`, `via_events` (đổi trạng thái FB + quét). Đổi sang Văng/
+  Checkpoint → báo Telegram qua bot Lên camp (`hub.notify`, chỉ sendMessage; công tắc `hub_alert` + nút Gửi thử ở Cài đặt).
+  Giao diện kiểu Control Hub: thẻ thống kê (bấm để lọc), cột Thư mục, tab VIA / TK QC / Page (TK QC + Page lấy từ
+  kết quả quét `scan:<slug>` trong camp.db), tag, Mở / Quét / Đồng bộ / lịch sử. Chưa có: ngưỡng/limit/nợ TK QC.
+  Cookie còn ≠ nick còn sống (FB huỷ phiên/checkpoint phía máy chủ, cookie trên máy không đổi) → nhãn "Còn phiên (chưa xác
+  minh)"; chỉ "Văng" là chắc. KIỂM TRA THẬT (`hub.verify_profile`, nút + tự động theo lịch, 2026-12-15): Chrome bản chép mở
+  bằng `open -g -j -n -a "Google Chrome" --args …` (ẨN app, đã đo: KHÔNG giành màn hình; chỉ `-g` thì vẫn giành ~5 giây),
+  thu nhỏ cửa sổ, `Target.createTarget` tab nền → tải facebook.com → URL /checkpoint|/login, chữ `fb.T["blocked"]`, cookie
+  c_user → ok/logged_out/checkpoint → đóng (nick đang mở sẵn: chỉ mở/đóng tab nền). ~10–13 giây/nick. KHÔNG headless.
+  Lịch: `verify_auto` (mặc định BẬT), giờ ngẫu nhiên trong [`verify_from`, `verify_to`) = 8–23h, mỗi via ~`verify_every_h`
+  = 24 giờ, mỗi lần xếp 1 via, chỉ khi RUNNER rảnh, bỏ qua via đã văng/checkpoint; lỗi kỹ thuật → thử lại sau 1–2 giờ.
+  Kết quả xấu được giữ tới khi cookie (thời điểm tạo xs) đổi. Kiểm tra thật + Quét sâu chung 1 hàng việc (bấm tay chen trước
+  việc tự động). Đã thử thật: TK-36 → còn sống (UID 61554090722340), Gmail → văng. ix: chưa thử (máy chưa có sổ ix).
 - `autocamp/ix.py`: nguồn profile **ixBrowser không cần Local API** (gói Miễn phí không có API). Dùng CHUNG sổ capture
   `~/Desktop/AI_01/logs/ix_profiles.json` + khoá `AI_01/logs/launch.lock` với project AI_01 (`ix_core.py`): chạy lại lệnh gốc
   của ix (giữ proxy + vân tay `--extended-parameters`) thêm `--remote-debugging-port` = 9555 + thứ tự key trong sổ; đóng = SIGTERM.
@@ -146,6 +162,17 @@ trạng thái nick riêng (`active/checkpoint/logged_out/disabled`); gặp check
   tài khoản (trang Đối tượng), rồi nhóm "Đối tượng đã lưu" của từng TK (bấm mũi tên đầu dòng nhóm) → lưu setting `scan:<slug>`
   trong camp.db. Web: chọn nick đã quét → TK QC/đối tượng thành danh sách chọn, ô Trang gõ tìm theo tên → tự lấy delegate ID.
   KHÔNG lấy access token để gọi Graph API (bị chặn, và không nên) — chỉ đọc giao diện. Chưa mở các BM trong ô chọn tài khoản.
+- **Lên camp qua connector MCP Meta Ads** (thử thật Hana 1, 2026-12-18, nháp chưa đăng): chi tiết + bẫy ở cuối
+  `docs/quy_trinh_len_camp.md`. Đối tượng đã lưu phải HỌC 1 lần (`autocamp/audience_learn.py`, bảng `audience_specs`
+  trong camp.db) vì connector không bung `saved_audience_id`; nút Cuộc trò chuyện dựng bằng JSON `page_welcome_message`.
+  Đăng qua connector (`ads_activate_entity`) CHƯA được duyệt thay "Xem lại và đăng (1)".
+  HÀNG ĐỢI PROMPT (2026-12-18): tab "💬 Prompt (connector)" trên web Lên camp → `autocamp/prompt_runner.py` chạy
+  `claude -p` lần lượt từng prompt (thêm/sửa/xoá/giữ/dừng/chạy lại), chỉ tạo NHÁP (tool đăng/xoá bị chặn), dữ liệu qua
+  `autocamp/mcp_ctx.py`. Cần Claude dòng lệnh đăng nhập + thấy connector (nút Kiểm tra kết nối). Chi tiết cuối quy_trinh_len_camp.md.
+  Video: thư viện TK chưa có → Claude nền TỰ TẢI từ `video chạy quảng cảo/` (`mcp_ctx upload`), ảnh bìa = `picture` của
+  video. HÀNG ĐỢI TRÌNH DUYỆT (Playwright) ĐÃ TẮT 2026-12-19 — chỉ lên camp qua hàng đợi prompt (người dùng chốt).
+  File phương tiện liên quan: tắt bằng `related_media_user_opted_out=true` trên QC (quy tắc 9). Web mở thẳng tab
+  "💬 Hàng đợi prompt" (bảng chọn TK/đối tượng đã học/Trang/video/ngân sách/giờ → prompt chuẩn); tab trình duyệt ở `/#worker`.
 - Chưa có: chạy song song nhiều nick (Supervisor) — hiện mỗi lúc 1 job. V2 chưa có venv; tạm dùng `/Users/mac/Documents/AutoCampSet/.venv/bin/python` (có Playwright 1.60).
 
 ## Quyết định đã chốt (không bàn lại trừ khi người dùng yêu cầu)
