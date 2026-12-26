@@ -225,13 +225,63 @@ async def click_center(page, locator) -> None:
 
 
 async def profile_identity(page, url: str) -> tuple:
-    """(id, tên) của 1 trang cá nhân, đọc từ `profile_owner` trong HTML."""
+    """(id, tên) của 1 trang cá nhân. FB đổi cấu trúc JSON theo thời gian (vd. 2026-12-26 job #172/#174:
+    trang tải xong nhưng regex `profile_owner` cũ trượt → 'Không đọc được ID/tên'). Dùng nhiều nguồn bền:
+    tên từ og:title / <title>, ID từ ?id= / fb://profile/<id> / userID — chạy cho cả URL dạng id lẫn username."""
+    import html as _html
     await goto(page, url)
-    html = await page.content()
-    m = re.search(r'"profile_owner":\{"id":"(\d+)","name":"((?:[^"\\]|\\.)*)"', html)
-    if not m:
-        raise StepError(f"Không đọc được ID/tên từ {url}")
-    return m.group(1), json.loads(f'"{m.group(2)}"')
+    try:
+        await page.bring_to_front()   # tab nền không dựng layout → getBoundingClientRect rỗng → đọc tên trượt
+    except Exception:
+        pass
+    doc = await page.content()
+    m = re.search(r'"profile_owner":\{"id":"(\d+)","name":"((?:[^"\\]|\\.)*)"', doc)
+    if m:
+        return m.group(1), json.loads(f'"{m.group(2)}"')
+    # ID: ưu tiên ?id= trong URL, rồi deep-link fb://profile/<id>, rồi các khoá JSON hay gặp
+    pid = None
+    mu = re.search(r'[?&]id=(\d+)', url)
+    if mu:
+        pid = mu.group(1)
+    if not pid:
+        for pat in (r'"profile_owner":\{"id":"(\d+)"', r'fb://profile/(\d+)',
+                    r'"__isActor":"User","id":"(\d+)"', r'"profile_id":"(\d+)"', r'"userID":"(\d+)"'):
+            mm = re.search(pat, doc)
+            if mm:
+                pid = mm.group(1); break
+    # Tên: og:title (cả 2 thứ tự thuộc tính) → tên hiển thị TO NHẤT ở đầu trang hồ sơ (bền nhất; FB thường
+    # KHÔNG đặt tên vào og:title/<title> khi tab chạy nền — tiêu đề giữ nguyên "(n) Facebook").
+    name = None
+    for pat in (r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']*)',
+                r'<meta[^>]+content=["\']([^"\']*)["\'][^>]+property=["\']og:title["\']'):
+        mo = re.search(pat, doc)
+        if mo and mo.group(1).strip().lower() != "facebook":
+            name = _html.unescape(mo.group(1)).strip(); break
+    if not name:
+        for _ in range(4):   # ngay sau khi tải thường có ngay; tab nguội thì thử lại vài lần (KHÔNG cuộn — cuộn làm FB ảo hoá header)
+            try:
+                name = await page.evaluate(r"""() => {
+                  const main = document.querySelector('[role=main]') || document.body;
+                  let best = null, size = 0;
+                  for (const e of main.querySelectorAll('h1,h2,span,div')) {
+                    const t = e.innerText && e.innerText.trim();
+                    if (!t || t.length < 2 || t.length > 45 || t.includes('\n')) continue;
+                    const fs = parseFloat(getComputedStyle(e).fontSize) || 0;
+                    const r = e.getBoundingClientRect();
+                    if (fs > size && r.top >= 0 && r.top < 500 && r.width > 40) { size = fs; best = t; }
+                  }
+                  return best;
+                }""")
+            except Exception:
+                name = None
+            if name and name.strip():
+                name = name.strip(); break
+            await page.wait_for_timeout(700)
+        else:
+            name = (name or "").strip() or None
+    if pid and name:
+        return pid, name
+    raise StepError(f"Không đọc được ID/tên từ {url} (id={pid!r}, tên={name!r})")
 
 
 def _account_menu(page):
