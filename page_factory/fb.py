@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import random
 import re
 
@@ -39,7 +38,7 @@ T = {
     "save": ["Lưu", "Save"],
     "create_title": ["Tạo Trang", "Create a Page", "Create Page"],
     "name_label": ["Tên Trang", "Page name"],
-    "category_label": ["Tìm kiếm hạng mục", "Hạng mục", "Category", "Search category"],
+    "category_label": ["Tìm kiếm hạng mục", "Hạng mục", "Category"],
     "create_btn": ["Tạo Trang", "Create Page"],
     "created": ["Thành công! Bạn đã tạo", "Đã tạo xong Trang", "Chọn loại Trang",
                 "You've created", "You created", "Your Page has been created", "Page created",
@@ -103,6 +102,16 @@ def text_loc(scope, key: str):
 
 def btn_loc(scope, key: str, fill: str | None = None):
     return scope.get_by_role("button", name=rx(key, fill))
+
+
+def menu_ctrl(scope, key: str, fill: str | None = None):
+    """Phần tử BẤM ĐƯỢC trong menu tài khoản. FB đổi vai các mục menu theo thời gian: lúc role="button",
+    lúc "menuitem"/"link" → chỉ bắt đúng button sẽ trượt (vd. 13/4 Via Cổ 2, job #173: menu mở sẵn, có "Đăng xuất"
+    nhưng btn_loc(logout)=0 → timeout 15s). Khớp cả ba vai để bền với mọi phiên bản."""
+    r = rx(key, fill)
+    return (scope.get_by_role("button", name=r)
+            .or_(scope.get_by_role("menuitem", name=r))
+            .or_(scope.get_by_role("link", name=r)))
 
 
 def dialog_with(page, key: str):
@@ -197,35 +206,6 @@ async def check_blocked(page) -> None:
             raise Blocked(f"Facebook báo: {t}")
 
 
-def is_closed_error(e: BaseException) -> bool:
-    """Lỗi do tab/Chrome bị đóng giữa chừng (người dùng đóng cửa sổ, Chrome thoát/crash)."""
-    return e.__class__.__name__ == "TargetClosedError" or "has been closed" in str(e) \
-        or "Target closed" in str(e) or "Browser closed" in str(e)
-
-
-async def blocked_detail(page) -> str:
-    """Chờ trang checkpoint/đăng nhập tải xong rồi đọc vài dòng nội dung chính (FB đang đòi gì).
-    Trang checkpoint hiện khung xám (đang tải) vài giây → chụp ngay sẽ không thấy gì."""
-    if page is None or page.is_closed():
-        return ""
-    try:
-        await page.wait_for_load_state("networkidle", timeout=15000)
-    except Exception:
-        pass
-    text = ""
-    for _ in range(10):  # chờ tới khi có chữ thật trong khung giữa (tối đa ~10 giây)
-        try:
-            await page.wait_for_timeout(1000)
-            loc = page.locator('[role="main"]')
-            text = (await (loc.first if await loc.count() else page.locator("body")).inner_text(timeout=3000))
-        except Exception:
-            break
-        if len(text.strip()) > 20:
-            break
-    lines = [ln.strip() for ln in text.splitlines() if len(ln.strip()) > 2]
-    return " · ".join(lines[:4])[:300]
-
-
 async def goto(page, url: str, wait_ms: int = 4000) -> None:
     await page.goto(url, wait_until="domcontentloaded", timeout=60000)
     await page.wait_for_timeout(wait_ms)
@@ -259,11 +239,6 @@ def _account_menu(page):
     return dialog_with(page, "logout").last
 
 
-def _logout_item(dlg):
-    # FB đổi "Đăng xuất" từ button sang menuitem (2026-11) → nhận cả hai
-    return dlg.get_by_role("menuitem", name=rx("logout")).or_(btn_loc(dlg, "logout"))
-
-
 async def open_account_menu(page):
     """Mở menu ảnh đại diện và CHỜ nó tải xong (lúc đầu menu chỉ là khung xám)."""
     sel = ", ".join(f'div[role="banner"] [aria-label="{a}"]' for a in T["avatar_btn"])
@@ -271,7 +246,7 @@ async def open_account_menu(page):
     for _ in range(30):
         await page.wait_for_timeout(500)
         dlg = _account_menu(page)
-        if await dlg.count() and await _logout_item(dlg).count():
+        if await dlg.count() and (await menu_ctrl(dlg, "logout").count() or await text_loc(dlg, "logout").count()):
             await page.wait_for_timeout(500)
             return dlg
     raise StepError("Menu ảnh đại diện không tải xong sau 15s")
@@ -291,9 +266,9 @@ async def switch_to(page, name: str, expect_i_user) -> str | None:
         await goto(page, FB + "/")
     before = _acting_as(await cookies(page))
     dlg = await open_account_menu(page)
-    btn = btn_loc(dlg, "switch_to", name)
+    btn = menu_ctrl(dlg, "switch_to", name)
     if not await btn.count():
-        await btn_loc(dlg, "see_all").click(timeout=8000)
+        await menu_ctrl(dlg, "see_all").first.click(timeout=8000)
         btn = None
         for i in range(24):
             await page.wait_for_timeout(500)
@@ -415,7 +390,7 @@ async def set_page_avatar_if_missing(page, page_profile_id: str, avatar: str | N
     if not avatar:
         log("Page chưa có avatar nhưng thư mục ảnh trống — bỏ qua")
         return False
-    log(f"Page chưa có avatar → tải {os.path.basename(avatar)}")
+    log(f"Page chưa có avatar → tải {avatar.rsplit('/', 1)[-1]}")
     await item.first.click(timeout=10000)
     dlg = dialog_with(page, "choose_avatar").last
     await btn_loc(dlg, "upload").wait_for(timeout=15000)
@@ -492,9 +467,9 @@ async def _pick_option(page, wanted: list) -> object | None:
     return None
 
 
-async def submit_create_form(page, name: str, category: str, log, on_submit=None) -> None:
+async def submit_create_form(page, name: str, category: str, log) -> None:
     """Điền form Tạo Trang và bấm Tạo. Trả về khi FB báo đã tạo (trình hướng dẫn hiện ra).
-    Lỗi → StepError (Page CHƯA được tạo). `on_submit()` được gọi ngay TRƯỚC cú bấm Tạo (ghi cờ chống tạo trùng)."""
+    Lỗi → StepError (Page CHƯA được tạo)."""
     await goto(page, FB + "/pages/create", 6000)
     txt = await _panel_text(page)
     if not has(txt, "create_title"):
@@ -510,16 +485,7 @@ async def submit_create_form(page, name: str, category: str, log, on_submit=None
     await name_box.fill("")
     await type_human(page, name_box, name)
     await page.wait_for_timeout(1500)
-    cat_rx = rx("category_label", exact=False)
-    cat_label = page.get_by_label(cat_rx)
-    if await cat_label.count():
-        cat = cat_label.first
-    else:
-        # Facebook's English create form currently renders this as a placeholder,
-        # not an accessible label (get_by_label("Category") finds nothing).
-        cat = page.get_by_placeholder(cat_rx).first
-        if not await cat.count():
-            raise StepError("Không tìm thấy ô nhập hạng mục (label/placeholder Facebook đã thay đổi)")
+    cat = page.get_by_label(rx("category_label", exact=False)).first
     await pause(page)
     await cat.click(timeout=15000)
     await type_human(page, cat, cat_ui)
@@ -535,8 +501,6 @@ async def submit_create_form(page, name: str, category: str, log, on_submit=None
         raise StepError("Nút Tạo Trang bị khoá (tên Page không hợp lệ?) " + await _error_text(page))
     await pause(page)
     await dismiss_blocking_popups(page)
-    if on_submit:
-        on_submit()
     await create.click(timeout=15000)
     log("Đã bấm Tạo Trang, chờ Facebook xử lý")
     for _ in range(45):
@@ -650,7 +614,7 @@ async def finish_wizard(page, avatar: str | None, log) -> str | None:
             log(hours_note)
             await _click_button(page, "next")
         elif not avatar_done and await text_loc(page, "add_avatar").count():
-            log(f"Tải ảnh đại diện {os.path.basename(avatar)}")
+            log(f"Tải ảnh đại diện {avatar.rsplit('/', 1)[-1]}")
             async with page.expect_file_chooser(timeout=15000) as fc:
                 await text_loc(page, "add_avatar").first.click(timeout=10000)
             await (await fc.value).set_files(avatar)
@@ -748,20 +712,14 @@ async def grant_admin(page, via_id: str, via_name: str, log) -> str:
     box = dlg.locator("input").first
     await pause(page, 0.6)
     await box.click()
+    await type_human(page, box, via_name)
     target = None
-    # Tìm bằng ID trước (không nhầm trùng tên); không ra thì thử lại bằng tên.
-    for q in dict.fromkeys([via_id, via_name]):
-        if q != via_id:
-            await box.fill("")
-        await type_human(page, box, q)
-        for _ in range(12):
-            await page.wait_for_timeout(800)
-            opts = page.locator('[role="option"]')
-            for i in range(await opts.count()):
-                if via_id in await opts.nth(i).evaluate("e => e.outerHTML"):
-                    target = opts.nth(i)
-                    break
-            if target:
+    for _ in range(12):
+        await page.wait_for_timeout(800)
+        opts = page.locator('[role="option"]')
+        for i in range(await opts.count()):
+            if via_id in await opts.nth(i).evaluate("e => e.outerHTML"):
+                target = opts.nth(i)
                 break
         if target:
             break
