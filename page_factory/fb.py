@@ -260,15 +260,19 @@ async def profile_identity(page, url: str) -> tuple:
     if not name:
         for _ in range(4):   # ngay sau khi tải thường có ngay; tab nguội thì thử lại vài lần (KHÔNG cuộn — cuộn làm FB ảo hoá header)
             try:
+                # Tên = phần tử font TO NHẤT trong vùng hồ sơ, ở TRÊN cùng (tie-break theo top nhỏ nhất). KHÔNG giới
+                # hạn top: nick không có ảnh bìa thì tên bị đẩy xuống thấp (vd. Sidibé Aïchatou, job #184) — ngưỡng
+                # top<500 cũ làm trượt. Bài viết chỉ ~15px nên không nhầm với tên (~28-34px).
                 name = await page.evaluate(r"""() => {
                   const main = document.querySelector('[role=main]') || document.body;
-                  let best = null, size = 0;
+                  let best = null, size = 0, bestTop = 1e9;
                   for (const e of main.querySelectorAll('h1,h2,span,div')) {
                     const t = e.innerText && e.innerText.trim();
-                    if (!t || t.length < 2 || t.length > 45 || t.includes('\n')) continue;
-                    const fs = parseFloat(getComputedStyle(e).fontSize) || 0;
+                    if (!t || t.length < 2 || t.length > 60 || t.includes('\n')) continue;
                     const r = e.getBoundingClientRect();
-                    if (fs > size && r.top >= 0 && r.top < 500 && r.width > 40) { size = fs; best = t; }
+                    if (r.width < 40 || r.top < -200) continue;
+                    const fs = parseFloat(getComputedStyle(e).fontSize) || 0;
+                    if (fs > size || (fs === size && r.top < bestTop)) { size = fs; best = t; bestTop = r.top; }
                   }
                   return best;
                 }""")
@@ -279,6 +283,11 @@ async def profile_identity(page, url: str) -> tuple:
             await page.wait_for_timeout(700)
         else:
             name = (name or "").strip() or None
+    if name:
+        # FB gắn tên phụ/biệt danh trong ngoặc cạnh tên (vd. "Mi Undestrois (batman)", job #186) — menu chuyển trang
+        # chỉ có "Mi Undestrois" → bỏ "(...)" ở cuối + gộp khoảng trắng để khớp đúng danh sách chuyển trang.
+        name = re.sub(r'\s*\([^()]*\)\s*$', '', name)
+        name = re.sub(r'\s+', ' ', name).strip() or None
     if pid and name:
         return pid, name
     raise StepError(f"Không đọc được ID/tên từ {url} (id={pid!r}, tên={name!r})")
@@ -324,6 +333,8 @@ async def switch_to(page, name: str, expect_i_user) -> str | None:
             await page.wait_for_timeout(500)
             lst = page.locator('div[role="dialog"]').filter(has_text=name).last
             cand = lst.get_by_text(name, exact=True)
+            if not await cand.count():   # nới: khớp mục BẮT ĐẦU bằng tên (phòng còn tên phụ/hậu tố trong danh sách)
+                cand = lst.get_by_text(re.compile("^" + re.escape(name)))
             if await cand.count():
                 btn = cand
                 break
